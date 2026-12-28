@@ -28,7 +28,9 @@ Bayesian trait-weight inference and Monte Carlo decision-tree simulations for ch
 ### 1. Decision Model
 Every move choice is modeled as a softmax over objective engine cost plus latent player traits and game situation:
 
-$$\text{Logit}(m \mid s, \text{ctx}, \theta) = \beta(\text{elo}, \text{tc}, \text{clock}) \cdot \left(-\frac{\text{cp\_loss}(s, m)}{100}\right) + \langle \phi(s, m, \text{ctx}), \theta \rangle + \tau(\text{prev\_move}, m, \text{ctx})$$
+```math
+\text{Logit}(m \mid s, \text{ctx}, \theta) = \beta(\text{elo}, \text{tc}, \text{clock}) \cdot \left(-\frac{\text{cp loss}(s, m)}{100}\right) + \langle \phi(s, m, \text{ctx}), \theta \rangle + \tau(\text{prev move}, m, \text{ctx})
+```
 
 - **Objective optimality:** `cp_loss` (`>= 0`, `0` = engine #1) is computed from Stockfish MultiPV in side-to-move perspective.
 - **Auto-derived move traits (`stockfish.py`):** Computed directly from `python-chess` board geometry, MultiPV spread, and Stockfish WDL — no hand-typed labels:

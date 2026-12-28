@@ -4,7 +4,9 @@ Plugs into [mc/core.py](../core.py)'s Bayesian `ParticleFilter` and connects to 
 
 ## Core equation
 
-$$\text{Logit}(m \mid s, \text{ctx}, \theta) = \beta(\text{elo}, \text{tc}, \text{clock}) \cdot \left(-\frac{\text{cp\_loss}(s, m)}{100}\right) + \langle \phi(s, m, \text{ctx}), \theta \rangle + \tau(\text{prev\_move}, m, \text{ctx})$$
+```math
+\text{Logit}(m \mid s, \text{ctx}, \theta) = \beta(\text{elo}, \text{tc}, \text{clock}) \cdot \left(-\frac{\text{cp loss}(s, m)}{100}\right) + \langle \phi(s, m, \text{ctx}), \theta \rangle + \tau(\text{prev move}, m, \text{ctx})
+```
 
 - **Engine best move** sets the objective baseline (`cp_loss = 0`).
 - **Player traits ($\theta$):** `risk_appetite`, `sharpness_pref`, `endgame_grind`, `novelty_drive`, `tilt_sensitivity`, `time_trouble_calm`.
