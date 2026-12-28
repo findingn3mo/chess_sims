@@ -183,6 +183,9 @@ def fit_multinomial(
 ) -> dict[str, Any]:
     """Fit L2-regularized multinomial logistic regression at `ply` (0-indexed).
 
+    For ply >= 1 (Black Reply 1), conditions on White's first move (`m1_onehot`)
+    plus a `is_magnus x m1` interaction block so each player's reply repertoire
+    against 1.e4 vs 1.d4 stays separate (matching PR #1 in export_match_sim.py).
     Groups moves outside `top_k` into "Other". Evaluates held-out log loss and
     top-1 accuracy against uniform and pooled global-frequency baselines.
     """
@@ -194,9 +197,30 @@ def fit_multinomial(
     lbl_idx = {lbl: i for i, lbl in enumerate(labels)}
     c_n = len(labels)
 
+    m1_labels: list[str] = []
+    m1_idx: dict[str, int] = {}
+    if ply >= 1:
+        m1_counts = Counter(r.moves[0] for r in train_recs)
+        m1_labels = [m for m, _ in m1_counts.most_common(6)] + [other]
+        m1_idx = {m: i for i, m in enumerate(m1_labels)}
+    n_m1 = len(m1_labels)
+    feat_names = list(FEATURE_NAMES)
+    if n_m1:
+        feat_names += [f"m1_{m}" for m in m1_labels] + [f"magnus_x_m1_{m}" for m in m1_labels]
+
     def encode(recs: list[GameRecord]) -> tuple[np.ndarray, np.ndarray]:
-        x = np.stack([_features(r) for r in recs], axis=0)
-        y = np.array([lbl_idx.get(r.moves[ply], lbl_idx[other]) for r in recs], dtype=np.int64)
+        base = np.stack([_features(r) for r in recs], axis=0)
+        if n_m1:
+            inter = np.zeros((len(recs), 2 * n_m1), dtype=np.float64)
+            for i, r in enumerate(recs):
+                mi = m1_idx.get(r.moves[0], m1_idx[other])
+                inter[i, mi] = 1.0
+                if r.player == "magnuscarlsen":
+                    inter[i, n_m1 + mi] = 1.0
+            x = np.c_[base, inter]
+        else:
+            x = base
+        y = np.array([lbl_idx[r.moves[ply]] if r.moves[ply] in lbl_idx else lbl_idx[other] for r in recs], dtype=np.int64)
         return x, y
 
     x_tr, y_tr = encode(train_recs)
@@ -239,10 +263,19 @@ def fit_multinomial(
     model_acc = float(np.mean(np.argmax(p_te, axis=1) == y_te))
 
     # Player-specific predicted distributions in Blitz (neutral streak, equal Elo).
-    x_mag = np.array([[1.0, 1.0, 0.0, 0.0, 0.0, 0.0]])
-    x_hik = np.array([[1.0, 0.0, 0.0, 0.0, 0.0, 0.0]])
-    p_mag = predict(x_mag)[0]
-    p_hik = predict(x_hik)[0]
+    def make_vec(is_mag: float, is_bul: float = 0.0, streak: float = 0.0, m1_move: str | None = None) -> np.ndarray:
+        base = np.array([[1.0, is_mag, is_bul, 0.0, streak, 0.0]], dtype=np.float64)
+        if not n_m1:
+            return base
+        inter = np.zeros((1, 2 * n_m1), dtype=np.float64)
+        mi = m1_idx.get(m1_move or m1_labels[0], m1_idx[other])
+        inter[0, mi] = 1.0
+        if is_mag > 0.5:
+            inter[0, n_m1 + mi] = 1.0
+        return np.c_[base, inter]
+
+    p_mag = predict(make_vec(1.0))[0]
+    p_hik = predict(make_vec(0.0))[0]
 
     # Compare vs. a player-only model (ablation: does time control + streak add signal?)
     x_tr_p = x_tr[:, :2]
@@ -285,16 +318,16 @@ def fit_multinomial(
         "magnus_blitz_probs": {lbl: float(p_mag[i]) for i, lbl in enumerate(labels)},
         "hikaru_blitz_probs": {lbl: float(p_hik[i]) for i, lbl in enumerate(labels)},
         "weights": {
-            lbl: {fn: float(w_hat[fi, ci]) for fi, fn in enumerate(FEATURE_NAMES)}
+            lbl: {fn: float(w_hat[fi, ci]) for fi, fn in enumerate(feat_names)}
             for ci, lbl in enumerate(labels)
         },
         "context_shift": {
-            "magnus_bullet": {lbl: float(predict(np.array([[1.0, 1.0, 1.0, 0.0, 0.0, 0.0]]))[0, i]) for i, lbl in enumerate(labels)},
-            "magnus_blitz_lose2": {lbl: float(predict(np.array([[1.0, 1.0, 0.0, 0.0, -2.0 / 3.0, 0.0]]))[0, i]) for i, lbl in enumerate(labels)},
-            "magnus_blitz_win3": {lbl: float(predict(np.array([[1.0, 1.0, 0.0, 0.0, 1.0, 0.0]]))[0, i]) for i, lbl in enumerate(labels)},
-            "hikaru_bullet": {lbl: float(predict(np.array([[1.0, 0.0, 1.0, 0.0, 0.0, 0.0]]))[0, i]) for i, lbl in enumerate(labels)},
-            "hikaru_blitz_lose2": {lbl: float(predict(np.array([[1.0, 0.0, 0.0, 0.0, -2.0 / 3.0, 0.0]]))[0, i]) for i, lbl in enumerate(labels)},
-            "hikaru_blitz_win3": {lbl: float(predict(np.array([[1.0, 0.0, 0.0, 0.0, 1.0, 0.0]]))[0, i]) for i, lbl in enumerate(labels)},
+            "magnus_bullet": {lbl: float(predict(make_vec(1.0, 1.0, 0.0))[0, i]) for i, lbl in enumerate(labels)},
+            "magnus_blitz_lose2": {lbl: float(predict(make_vec(1.0, 0.0, -2.0 / 3.0))[0, i]) for i, lbl in enumerate(labels)},
+            "magnus_blitz_win3": {lbl: float(predict(make_vec(1.0, 0.0, 1.0))[0, i]) for i, lbl in enumerate(labels)},
+            "hikaru_bullet": {lbl: float(predict(make_vec(0.0, 1.0, 0.0))[0, i]) for i, lbl in enumerate(labels)},
+            "hikaru_blitz_lose2": {lbl: float(predict(make_vec(0.0, 0.0, -2.0 / 3.0))[0, i]) for i, lbl in enumerate(labels)},
+            "hikaru_blitz_win3": {lbl: float(predict(make_vec(0.0, 0.0, 1.0))[0, i]) for i, lbl in enumerate(labels)},
         },
     }
 

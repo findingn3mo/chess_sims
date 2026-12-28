@@ -307,6 +307,23 @@ class ChessModelTest(unittest.TestCase):
         self.assertLess(res["metrics"]["beta_plus_traits"]["ll"], res["metrics"]["beta_only"]["ll"])
         self.assertGreater(res["fitted_traits"]["sharpie"]["sharpness_pref"], 0.3)
 
+    def test_player_reply_repertoire_separates_e4_and_d4(self):
+        from mc.chess.fit import GameRecord
+        from mc.chess.top20 import _fit_multi_player
+
+        recs = []
+        # Player A answers e4 -> c5 and d4 -> Nf6; Player B answers e4 -> e5 and d4 -> d5.
+        for i in range(40):
+            m1 = "e4" if i % 2 == 0 else "d4"
+            recs.append(GameRecord("p_a", i, "blitz", "black", 3200, 3200, "win", 0, [m1, "c5" if m1 == "e4" else "Nf6", "Nf3", "d6", "d4", "cxd4"], "opp", None))
+            recs.append(GameRecord("p_b", i, "blitz", "black", 3200, 3200, "win", 0, [m1, "e5" if m1 == "e4" else "d5", "Nf3", "Nc6", "Bb5", "a6"], "opp", None))
+        tr, te = recs[:56], recs[56:]
+        res = _fit_multi_player(tr, te, ["p_a", "p_b"], ply=1, top_k=6, l2=1.0, cond_m1=True)
+        # Interaction model must dramatically beat additive (player + m1) on held-out log-loss.
+        self.assertIn("additive_m1_ll", res)
+        self.assertLess(res["full_ll"], res["additive_m1_ll"] - 0.05)
+        self.assertGreaterEqual(res["full_acc"], 0.95)
+
 
 if __name__ == "__main__":
     unittest.main()

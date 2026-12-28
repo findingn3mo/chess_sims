@@ -51,26 +51,36 @@ def _load_games_for_audit(
             print(f"  [skip] missing archive: {path}")
             continue
         raw_games = json.loads(path.read_text(encoding="utf8"))
-        # Compute simple running streak per user chronologically.
+        # Compute running streak and pre-game rating per user chronologically.
         raw_games.sort(key=lambda g: g.get("end_time", 0))
         streak_map: dict[str, int] = {}
+        pre_elo_map: dict[str, tuple[int, int]] = {}  # url -> (pre_white_elo, pre_black_elo)
+        last_rating: dict[str, int] = {}
         cur_streak = 0
         for g in raw_games:
             url = g.get("url") or f"{user}-{g.get('end_time', 0)}"
             if g.get("rules") != "chess" or not g.get("rated", True):
                 continue
+            tc = g.get("time_class", "")
             w = g.get("white", {})
             b = g.get("black", {})
             wu = w.get("username", "").lower()
             bu = b.get("username", "").lower()
             if wu == user:
                 streak_map[url] = cur_streak
+                me, opp = w, b
                 res = _result_for_side(w.get("result", ""))
             elif bu == user:
                 streak_map[url] = cur_streak
+                me, opp = b, w
                 res = _result_for_side(b.get("result", ""))
             else:
                 continue
+            rating_after = int(me.get("rating", 2800))
+            rating_before = last_rating.get(tc, rating_after)
+            opp_before = int(opp.get("rating", 2800)) + (rating_after - rating_before)
+            last_rating[tc] = rating_after
+            pre_elo_map[url] = (rating_before, opp_before) if wu == user else (opp_before, rating_before)
             if res == "win":
                 cur_streak = cur_streak + 1 if cur_streak >= 0 else 1
             elif res == "loss":
@@ -97,6 +107,7 @@ def _load_games_for_audit(
             if not parsed or len(parsed[0].moves) < 8:
                 continue
             seen_urls.add(url)
+            pre_w, pre_b = pre_elo_map.get(url, (int(g.get("white", {}).get("rating", 2800)), int(g.get("black", {}).get("rating", 2800))))
             games.append(
                 {
                     "game_id": url,
@@ -104,8 +115,8 @@ def _load_games_for_audit(
                     "time_class": tc,
                     "white": wu,
                     "black": bu,
-                    "white_elo": int(g.get("white", {}).get("rating", 2800)),
-                    "black_elo": int(g.get("black", {}).get("rating", 2800)),
+                    "white_elo": pre_w,
+                    "black_elo": pre_b,
                     "white_streak": streak_map.get(url, 0) if wu == user else 0,
                     "black_streak": streak_map.get(url, 0) if bu == user else 0,
                     "moves": parsed[0].moves,

@@ -87,6 +87,7 @@ def _fit_multi_player(
     ply: int,
     top_k: int = 6,
     l2: float = 3.0,
+    cond_m1: bool = False,
 ) -> dict[str, Any]:
     p_idx = {p: i for i, p in enumerate(players)}
     n_p = len(players)
@@ -98,20 +99,35 @@ def _fit_multi_player(
     lbl_idx = {lbl: i for i, lbl in enumerate(labels)}
     c_n = len(labels)
 
-    # Features: [intercept, one-hot(n_p), is_bullet, is_rapid, streak_div3, elo_diff_200]
-    d = 1 + n_p + 4
+    m1_labels: list[str] = []
+    m1_idx: dict[str, int] = {}
+    if cond_m1 and ply >= 1:
+        m1_counts = Counter(r.moves[0] for r in train_recs)
+        m1_labels = [m for m, _ in m1_counts.most_common(6)] + [other]
+        m1_idx = {m: i for i, m in enumerate(m1_labels)}
+    n_m1 = len(m1_labels)
+
+    # Features: [intercept, player_oh(n_p), ctx(4), (m1_oh(n_m1), player_x_m1_oh(n_p*n_m1))]
+    base_d = 1 + n_p + 4
+    d = base_d + (n_m1 + n_p * n_m1 if n_m1 else 0)
 
     def encode(recs: list[GameRecord]) -> tuple[np.ndarray, np.ndarray]:
         x = np.zeros((len(recs), d), dtype=np.float64)
         y = np.empty(len(recs), dtype=np.int64)
         for i, r in enumerate(recs):
             x[i, 0] = 1.0
-            x[i, 1 + p_idx[r.player]] = 1.0
+            pi = p_idx[r.player]
+            x[i, 1 + pi] = 1.0
             x[i, 1 + n_p] = 1.0 if r.time_class == "bullet" else 0.0
             x[i, 2 + n_p] = 1.0 if r.time_class == "rapid" else 0.0
             x[i, 3 + n_p] = max(-5.0, min(5.0, float(r.streak_before))) / 3.0
             x[i, 4 + n_p] = max(-3.0, min(3.0, (r.my_elo - r.opp_elo) / 200.0))
-            y[i] = lbl_idx.get(r.moves[ply], lbl_idx[other])
+            if n_m1:
+                mi = m1_idx.get(r.moves[0], m1_idx[other])
+                x[i, base_d + mi] = 1.0
+                x[i, base_d + n_m1 + pi * n_m1 + mi] = 1.0
+            mv_ply = r.moves[ply]
+            y[i] = lbl_idx[mv_ply] if mv_ply in lbl_idx else lbl_idx[other]
         return x, y
 
     x_tr, y_tr = encode(train_recs)
@@ -149,21 +165,30 @@ def _fit_multi_player(
         acc = float(np.mean(np.argmax(pr_t, axis=1) == y_te))
         return w_hat, ll, acc
 
-    # Ablation: player-only vs full (player + time control + streak + elo_diff).
+    # Ablation: player-only vs additive (player+ctx+m1) vs full (+ player x m1).
     _, p_ll, p_acc = solve(x_tr[:, : 1 + n_p], x_te[:, : 1 + n_p])
+    add_ll, add_acc = None, None
+    if n_m1:
+        _, add_ll, add_acc = solve(x_tr[:, : base_d + n_m1], x_te[:, : base_d + n_m1])
     w_full, full_ll, full_acc = solve(x_tr, x_te)
 
-    # Extract blitz neutral predictions per player.
-    def pred_vec(player: str, tc: str = "blitz", streak: float = 0.0, elo_diff: float = 0.0) -> dict[str, float]:
+    # Extract blitz neutral predictions per player (conditioned on most common M1 when cond_m1=True).
+    def pred_vec(player: str, tc: str = "blitz", streak: float = 0.0, elo_diff: float = 0.0, m1_move: str | None = None) -> dict[str, float]:
         xv = np.zeros((1, d), dtype=np.float64)
         xv[0, 0] = 1.0
-        xv[0, 1 + p_idx[player]] = 1.0
+        pi = p_idx[player]
+        xv[0, 1 + pi] = 1.0
         if tc == "bullet":
             xv[0, 1 + n_p] = 1.0
         elif tc == "rapid":
             xv[0, 2 + n_p] = 1.0
         xv[0, 3 + n_p] = streak / 3.0
         xv[0, 4 + n_p] = elo_diff / 200.0
+        if n_m1:
+            use_m1 = m1_move or m1_labels[0]
+            mi = m1_idx.get(use_m1, m1_idx[other])
+            xv[0, base_d + mi] = 1.0
+            xv[0, base_d + n_m1 + pi * n_m1 + mi] = 1.0
         lg = (xv @ w_full)[0]
         lg = lg - lg.max()
         pr = np.exp(lg) / np.exp(lg).sum()
@@ -175,7 +200,7 @@ def _fit_multi_player(
         for li, lbl in enumerate(labels)
     }
 
-    return {
+    out = {
         "ply": ply + 1,
         "labels": labels,
         "n_train": len(train_recs),
@@ -191,6 +216,11 @@ def _fit_multi_player(
         "per_player_blitz": {p: {k: round(v, 4) for k, v in pred_vec(p, "blitz").items()} for p in players},
         "per_player_bullet": {p: {k: round(v, 4) for k, v in pred_vec(p, "bullet").items()} for p in players},
     }
+    if n_m1 and add_ll is not None and add_acc is not None:
+        out["m1_labels"] = m1_labels
+        out["additive_m1_ll"] = round(add_ll, 4)
+        out["additive_m1_acc"] = round(add_acc, 4)
+    return out
 
 
 def analyze_top20(out_path: Path = CACHE_DIR / "top20_summary.json", cache_dir: Path = CACHE_DIR) -> dict[str, Any]:
@@ -220,8 +250,8 @@ def analyze_top20(out_path: Path = CACHE_DIR / "top20_summary.json", cache_dir: 
         w_tr.extend(a); w_te.extend(b)
         b_tr.extend(c); b_te.extend(d)
 
-    fit_w = _fit_multi_player(w_tr, w_te, players, ply=0, top_k=6, l2=3.0)
-    fit_b = _fit_multi_player(b_tr, b_te, players, ply=1, top_k=6, l2=3.0)
+    fit_w = _fit_multi_player(w_tr, w_te, players, ply=0, top_k=6, l2=3.0, cond_m1=False)
+    fit_b = _fit_multi_player(b_tr, b_te, players, ply=1, top_k=6, l2=3.0, cond_m1=True)
 
     # Per-player summary stats + raw reply maps for interactive pairwise lookup.
     player_stats = []
@@ -359,20 +389,26 @@ def main() -> None:
 
     p_a = sub.add_parser("analyze")
     p_a.add_argument("--out", default=".local/chess/top20_summary.json")
+    p_a.add_argument("--cache-dir", default=str(CACHE_DIR))
 
     args = parser.parse_args()
     if args.cmd == "fetch":
         fetch_top20(limit=args.limit, months=args.months, max_games=args.max_games)
     else:
-        s = analyze_top20(Path(args.out))
+        cdir = Path(args.cache_dir)
+        global ROSTER_FILE
+        ROSTER_FILE = cdir / "top20_roster.json"
+        s = analyze_top20(Path(args.out), cache_dir=cdir)
         print(f"=== TOP {s['num_players']} CHESS.COM PLAYERS — {s['total_games']:,} REAL RATED GAMES ({s['h2h_total_games']} H2H) ===")
         for label in ("fit_white_m1", "fit_black_m1"):
             f = s[label]
             print(f"\n[{label}] train={f['n_train']:,}  held-out test={f['n_test']:,}")
-            print(f"  Uniform:     LL={f['uniform_ll']:.4f}")
-            print(f"  Global freq: LL={f['global_ll']:.4f}  acc={f['global_acc']*100:.1f}%")
-            print(f"  Player-only: LL={f['player_only_ll']:.4f}  acc={f['player_only_acc']*100:.1f}%")
-            print(f"  Full model:  LL={f['full_ll']:.4f}  acc={f['full_acc']*100:.1f}%")
+            print(f"  Uniform:      LL={f['uniform_ll']:.4f}")
+            print(f"  Global freq:  LL={f['global_ll']:.4f}  acc={f['global_acc']*100:.1f}%")
+            print(f"  Player-only:  LL={f['player_only_ll']:.4f}  acc={f['player_only_acc']*100:.1f}%")
+            if "additive_m1_ll" in f:
+                print(f"  Additive +M1: LL={f['additive_m1_ll']:.4f}  acc={f['additive_m1_acc']*100:.1f}%")
+            print(f"  Full model:   LL={f['full_ll']:.4f}  acc={f['full_acc']*100:.1f}%")
         print("\nTop 10 Head-to-Head Pairs in sample:")
         for e in s["h2h"][:10]:
             print(f"  {e['a']:16s} vs {e['b']:16s}  n={e['n']:3d}  ({e['a_win']}-{e['draw']}-{e['b_win']})  open={e['top_openings']}")
