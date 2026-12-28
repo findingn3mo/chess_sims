@@ -43,6 +43,7 @@ class GameRecord:
     streak_before: int
     moves: list[str]
     opponent: str
+    clock_lead: float | None  # share of the starting time ahead of the opponent after move 20
 
 
 def _get_json(url: str, timeout: int = 30) -> dict[str, Any]:
@@ -84,6 +85,13 @@ def _result_for_side(raw_result: str) -> str:
     return "loss"
 
 
+def _clock_lead(clocks: list[float], side: str, time_control: str) -> float | None:
+    if len(clocks) < 40:
+        return None
+    lead = (clocks[38] - clocks[39]) / float(time_control.split("+")[0])
+    return lead if side == "white" else -lead
+
+
 def load_records(username: str, cache_dir: Path = CACHE_DIR, min_plies: int = 6) -> list[GameRecord]:
     """Parse cached Chess.com JSON into chronological GameRecord list with running streaks."""
     user = username.lower()
@@ -92,17 +100,12 @@ def load_records(username: str, cache_dir: Path = CACHE_DIR, min_plies: int = 6)
 
     records: list[GameRecord] = []
     streak = 0  # positive = consecutive wins, negative = consecutive losses
+    last_rating: dict[str, int] = {}
     for g in raw_games:
         if g.get("rules") != "chess" or not g.get("rated", True):
             continue
         tc = g.get("time_class", "")
         if tc not in {"bullet", "blitz", "rapid"}:
-            continue
-        pgn = g.get("pgn") or ""
-        if not pgn:
-            continue
-        parsed = parse_pgn_games(pgn)
-        if not parsed or len(parsed[0].moves) < min_plies:
             continue
         w_info = g.get("white", {})
         b_info = g.get("black", {})
@@ -112,21 +115,34 @@ def load_records(username: str, cache_dir: Path = CACHE_DIR, min_plies: int = 6)
             side, me, opp = "black", b_info, w_info
         else:
             continue
+        # Chess.com stores post-game ratings, so the pre-game rating is the one left by the previous game.
+        rating_after = int(me.get("rating", 0))
+        rating_before = last_rating.get(tc)
+        last_rating[tc] = rating_after
+        pgn = g.get("pgn") or ""
+        if not pgn:
+            continue
+        parsed = parse_pgn_games(pgn)
+        if not parsed or len(parsed[0].moves) < min_plies:
+            continue
         res = _result_for_side(me.get("result", ""))
-        records.append(
-            GameRecord(
-                player=user,
-                end_time=int(g.get("end_time", 0)),
-                time_class=tc,
-                side=side,
-                my_elo=int(me.get("rating", 0)),
-                opp_elo=int(opp.get("rating", 0)),
-                result=res,
-                streak_before=streak,
-                moves=parsed[0].moves[:8],
-                opponent=opp.get("username", "").lower(),
+        if rating_before is not None:
+            records.append(
+                GameRecord(
+                    player=user,
+                    end_time=int(g.get("end_time", 0)),
+                    time_class=tc,
+                    side=side,
+                    my_elo=rating_before,
+                    # The opponent's rating moves by the same amount in the other direction.
+                    opp_elo=int(opp.get("rating", 0)) + rating_after - rating_before,
+                    result=res,
+                    streak_before=streak,
+                    moves=parsed[0].moves[:8],
+                    opponent=opp.get("username", "").lower(),
+                    clock_lead=_clock_lead(parsed[0].clocks, side, g["time_control"]),
+                )
             )
-        )
         # Update running streak after recording streak_before.
         if res == "win":
             streak = streak + 1 if streak > 0 else 1
