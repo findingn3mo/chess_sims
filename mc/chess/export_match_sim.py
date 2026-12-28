@@ -1,4 +1,4 @@
-"""Fit real conditional move & W/D/L outcome models across the 19,899 Chess.com games.
+"""Fit real conditional move & W/D/L outcome models across the 19,901 Chess.com games.
 
 Exports a compact JSON payload for mc/chess/dashboards/match_decision_tree.html.
 
@@ -105,19 +105,21 @@ def build_export(out_path: Path = CACHE_DIR / "match_sim_data.json") -> dict[str
     W_m1, m1_ll, m1_acc = _fit_logreg(xw_tr, yw_tr, xw_te, yw_te, len(M1_MOVES), l2=3.0)
 
     # 2. Black Reply 1 model conditioned on White Move 1:
-    # [1, player_onehot, m1_onehot(7), is_bullet, is_rapid, streak_div3, elo_diff_200]
+    # [1, player_onehot, m1_onehot(7), is_bullet, is_rapid, streak_div3, elo_diff_200, player_x_m1_onehot(n_p*7)]
     def enc_b1(recs: list[GameRecord]) -> tuple[np.ndarray, np.ndarray]:
-        x = np.zeros((len(recs), 1 + n_p + len(M1_MOVES) + 4), dtype=np.float64)
+        x = np.zeros((len(recs), 1 + n_p + len(M1_MOVES) + 4 + n_p * len(M1_MOVES)), dtype=np.float64)
         y = np.empty(len(recs), dtype=np.int64)
         for i, r in enumerate(recs):
             x[i, 0] = 1.0
             x[i, 1 + p_idx[r.player]] = 1.0
-            x[i, 1 + n_p + m1_idx[_cat(r.moves[0], M1_MOVES)]] = 1.0
+            m1 = m1_idx[_cat(r.moves[0], M1_MOVES)]
+            x[i, 1 + n_p + m1] = 1.0
             off = 1 + n_p + len(M1_MOVES)
             x[i, off] = 1.0 if r.time_class == "bullet" else 0.0
             x[i, off + 1] = 1.0 if r.time_class == "rapid" else 0.0
             x[i, off + 2] = max(-5.0, min(5.0, float(r.streak_before))) / 3.0
             x[i, off + 3] = max(-3.0, min(3.0, (r.my_elo - r.opp_elo) / 200.0))
+            x[i, off + 4 + p_idx[r.player] * len(M1_MOVES) + m1] = 1.0
             y[i] = r1_idx[_cat(r.moves[1], R1_MOVES)]
         return x, y
 
