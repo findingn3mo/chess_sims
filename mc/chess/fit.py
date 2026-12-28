@@ -43,6 +43,7 @@ class GameRecord:
     streak_before: int
     moves: list[str]
     opponent: str
+    clock_lead: float | None  # share of the starting time ahead of the opponent after move 20
 
 
 def _get_json(url: str, timeout: int = 30) -> dict[str, Any]:
@@ -82,6 +83,13 @@ def _result_for_side(raw_result: str) -> str:
     if raw_result in {"agreed", "repetition", "stalemate", "insufficient", "50move", "timevsinsufficient"}:
         return "draw"
     return "loss"
+
+
+def _clock_lead(clocks: list[float], side: str, time_control: str) -> float | None:
+    if len(clocks) < 40:
+        return None
+    lead = (clocks[38] - clocks[39]) / float(time_control.split("+")[0])
+    return lead if side == "white" else -lead
 
 
 def load_records(username: str, cache_dir: Path = CACHE_DIR, min_plies: int = 6) -> list[GameRecord]:
@@ -132,6 +140,7 @@ def load_records(username: str, cache_dir: Path = CACHE_DIR, min_plies: int = 6)
                     streak_before=streak,
                     moves=parsed[0].moves[:8],
                     opponent=opp.get("username", "").lower(),
+                    clock_lead=_clock_lead(parsed[0].clocks, side, g["time_control"]),
                 )
             )
         # Update running streak after recording streak_before.

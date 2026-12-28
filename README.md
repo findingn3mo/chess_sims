@@ -13,7 +13,7 @@ Bayesian trait-weight inference and Monte Carlo decision-tree simulations for ch
   - `export_match_sim.py` — fits conditional Move 1, Reply 1, and W/D/L outcome models and exports JSON for the interactive simulator dashboard.
   - `adapters.py` — pure-Python PGN parser, Chess.com / Lichess public-API helpers, and optional Stockfish/python-chess evaluator interface.
 - **Interactive HTML dashboards (`mc/chess/dashboards/`):**
-  - `match_decision_tree.html` — simulate 5,000 games between any two of the 19 live Top-20 Chess.com Blitz GMs with time control and streak sliders.
+  - `match_decision_tree.html` — simulate 5,000 games between any two of the 19 live Top-20 Chess.com Blitz GMs with time control, streak and move-20 clock settings.
   - `top20_explorer.html` — pick any White GM × Black GM and explore their real 3-ply move trees and head-to-head record.
   - `top20_style_inline.html` — 2D PCA opening-style map, streak reactivity, and top rivalries.
   - `real_chess_dashboard.html` & `real_chess_tree_inline.html` — real fitted Magnus vs. Hikaru weights and opening tree (6,649 rated games).

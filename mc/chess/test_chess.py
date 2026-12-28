@@ -204,6 +204,29 @@ class ChessModelTest(unittest.TestCase):
         # Game 1 has no earlier rating; game 2 is too short to keep but still moved the rating to 3008.
         self.assertEqual([(r.end_time, r.my_elo, r.opp_elo) for r in recs], [(3, 3008, 2892)])
 
+    def test_clock_lead_after_move_20(self):
+        from mc.chess.fit import _clock_lead
+
+        clocks = [180.0] * 38 + [120.0, 102.0]
+        self.assertAlmostEqual(_clock_lead(clocks, "white", "180+1"), 0.1)
+        self.assertAlmostEqual(_clock_lead(clocks, "black", "180+1"), -0.1)
+        self.assertIsNone(_clock_lead(clocks[:39], "white", "180"))
+
+    def test_audit_uses_clock_from_before_the_move(self):
+        import tempfile
+        from pathlib import Path
+        from types import SimpleNamespace
+        from mc.chess.analyze_sf import audit_games
+
+        adapter = SimpleNamespace(engine_calls=0, cache_hits=0, evaluate_played_move=lambda *a, **k: {"played_provocative": False})
+        game = {
+            "game_id": "g", "end_time": 1, "time_class": "blitz", "white": "w", "black": "b", "white_elo": 3000, "black_elo": 3000,
+            "white_streak": 0, "black_streak": 0, "moves": ["e4", "c5", "Nf3", "d6"], "clocks": [179.0, 178.0, 150.0, 140.0],
+        }
+        with tempfile.TemporaryDirectory() as td:
+            recs = audit_games([game], adapter, out_path=Path(td) / "m.jsonl", min_ply=2)
+        self.assertEqual([r["clock_sec"] for r in recs], [179.0, 178.0])
+
     def test_stockfish_cache_auto_features_and_perspective(self):
         import tempfile
         from pathlib import Path

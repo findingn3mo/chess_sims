@@ -154,7 +154,8 @@ def audit_games(
                 if should_audit:
                     res = adapter.evaluate_played_move(fen, san, prev_provocative=prev_prov)
                     if res is not None:
-                        clk = clocks[ply] if ply < len(clocks) else tc_default
+                        # %clk is the time left after a move, so this choice was made with the player's previous reading.
+                        clk = clocks[ply - 2] if 2 <= ply < len(clocks) + 2 else tc_default
                         rec = {
                             "game_id": g["game_id"],
                             "end_time": g["end_time"],

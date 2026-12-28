@@ -160,6 +160,17 @@ def build_export(out_path: Path = CACHE_DIR / "match_sim_data.json") -> dict[str
     )
     W_wdl, wdl_ll, wdl_acc = _fit_logreg(xout_tr, yout_tr, xout_te, yout_te, 3, l2=5.0)
 
+    # W/D/L at move 20: the same inputs plus White's clock lead, which is not known before the game.
+    def with_clock(x: np.ndarray, recs: list[GameRecord]) -> np.ndarray:
+        return np.c_[x, [max(-5.0, min(5.0, r.clock_lead * 10.0)) for r in recs]]
+
+    c_tr = [r for r in w_tr if r.clock_lead is not None]
+    c_te = [r for r in w_te if r.clock_lead is not None]
+    xc_tr, yc_tr = enc_wdl(c_tr)
+    xc_te, yc_te = enc_wdl(c_te)
+    _, m20_ll, m20_acc = _fit_logreg(xc_tr, yc_tr, xc_te, yc_te, 3, l2=5.0)
+    W_clock, clock_ll, clock_acc = _fit_logreg(with_clock(xc_tr, c_tr), yc_tr, with_clock(xc_te, c_te), yc_te, 3, l2=5.0)
+
     # 4. Also compute Black's strength residual relative to Elo (so Black identity counts cleanly in W/D/L!).
     # Fit player-only residual on Black games (mean actual score - Elo expected score).
     # Actual score: win=1, draw=0.5, loss=0
@@ -254,12 +265,15 @@ def build_export(out_path: Path = CACHE_DIR / "match_sim_data.json") -> dict[str
             "r1": {"train": len(b_tr), "test": len(b_te), "ll": round(r1_ll, 4), "acc": round(r1_acc, 4)},
             "wdl_elo_only": {"ll": round(elo_ll, 4), "acc": round(elo_acc, 4)},
             "wdl_full": {"ll": round(wdl_ll, 4), "acc": round(wdl_acc, 4)},
+            "wdl_move20_no_clock": {"train": len(c_tr), "test": len(c_te), "ll": round(m20_ll, 4), "acc": round(m20_acc, 4)},
+            "wdl_move20_clock": {"train": len(c_tr), "test": len(c_te), "ll": round(clock_ll, 4), "acc": round(clock_acc, 4)},
             "total_games": sum(len(by_player[u]) for u in players),
             "h2h_games": len(h2h_seen),
         },
         "W_m1": rmat(W_m1),
         "W_r1": rmat(W_r1),
         "W_wdl": rmat(W_wdl),
+        "W_wdl_clock": rmat(W_clock),
         "m2_map": m2_map,
         "h2h": {k: {"a": v["a"], "b": v["b"], "aw": v["aw"], "d": v["d"], "bw": v["bw"], "n": v["n"], "top": v["top"].most_common(3)} for k, v in h2h_pairs.items()},
     }
