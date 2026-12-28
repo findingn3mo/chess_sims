@@ -1,0 +1,550 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Chess House of Cards — Magnus vs. Hikaru</title>
+  <script src="https://www.gstatic.com/antigravity/web/dev/tailwindcss.min.js"></script>
+</head>
+<body class="bg-[var(--background)] text-[var(--foreground)] antialiased m-0 p-4 sm:p-6">
+  <div class="max-w-6xl mx-auto space-y-5 min-w-0">
+    <!-- Header -->
+    <div class="flex flex-wrap items-end justify-between gap-3 border-b border-[var(--border)] pb-4">
+      <div class="space-y-1">
+        <div class="flex flex-wrap items-center gap-2">
+          <h1 class="text-xl font-semibold tracking-tight">Chess House of Cards — Traits vs. Engine Optimum</h1>
+          <span class="text-xs px-2 py-0.5 rounded-full border border-[var(--border)] bg-[var(--card)] text-[var(--muted-foreground)]">Illustrative archetypes</span>
+        </div>
+        <p class="text-sm text-[var(--muted-foreground)]">
+          Exact equations from <span class="font-mono">mc/chess/model.py</span>. Change the time control, streak, or scenario to see when a player follows the engine best move — and when their traits pull them elsewhere.
+        </p>
+      </div>
+      <button id="btn-reset-infer" class="px-3 py-1.5 rounded-md text-xs bg-[var(--card)] border border-[var(--border)] hover:border-[var(--primary)] transition cursor-pointer">
+        Reset observed moves
+      </button>
+    </div>
+
+    <!-- Control Strip -->
+    <div class="bg-[var(--card)] border border-[var(--border)] rounded-xl p-4 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 text-xs">
+      <label class="space-y-1 block">
+        <span class="text-[var(--muted-foreground)] font-medium">Scenario</span>
+        <select id="sel-scenario" class="w-full rounded-md bg-[var(--background)] border border-[var(--border)] px-2.5 py-1.5 text-[var(--foreground)]">
+          <option value="retaliation">Middlegame Retaliation</option>
+          <option value="opening">Opening (Move 1 → Reply)</option>
+          <option value="endgame">Endgame Grind (+42 cp)</option>
+        </select>
+      </label>
+      <label class="space-y-1 block">
+        <span class="text-[var(--muted-foreground)] font-medium">Time Control</span>
+        <select id="sel-tc" class="w-full rounded-md bg-[var(--background)] border border-[var(--border)] px-2.5 py-1.5 text-[var(--foreground)]">
+          <option value="classical">Classical (high precision)</option>
+          <option value="rapid">Rapid</option>
+          <option value="blitz" selected>Blitz</option>
+          <option value="bullet">Bullet (high chaos)</option>
+        </select>
+      </label>
+      <label class="space-y-1 block">
+        <span class="text-[var(--muted-foreground)] font-medium">Situation / Streak (White)</span>
+        <select id="sel-sit" class="w-full rounded-md bg-[var(--background)] border border-[var(--border)] px-2.5 py-1.5 text-[var(--foreground)]">
+          <option value="win3">Winning streak (+3)</option>
+          <option value="neutral" selected>Neutral (0)</option>
+          <option value="lose2">Losing streak (−2)</option>
+          <option value="mustwin">Must-win game</option>
+          <option value="drawok">Draw suffices</option>
+        </select>
+      </label>
+      <label class="space-y-1 block">
+        <span class="text-[var(--muted-foreground)] font-medium">Matchup (White vs Black)</span>
+        <select id="sel-matchup" class="w-full rounded-md bg-[var(--background)] border border-[var(--border)] px-2.5 py-1.5 text-[var(--foreground)]">
+          <option value="magnus|hikaru" selected>Magnus (W) vs Hikaru (B)</option>
+          <option value="hikaru|magnus">Hikaru (W) vs Magnus (B)</option>
+          <option value="unknown|hikaru">Unknown (W) vs Hikaru (B)</option>
+        </select>
+      </label>
+    </div>
+
+    <!-- KPI Row -->
+    <div class="grid grid-cols-2 lg:grid-cols-4 gap-3">
+      <div class="bg-[var(--card)] border border-[var(--border)] rounded-xl p-3">
+        <div class="text-xs text-[var(--muted-foreground)]">Engine Best Move</div>
+        <div id="kpi-best" class="text-base font-mono font-bold mt-0.5">—</div>
+      </div>
+      <div class="bg-[var(--card)] border border-[var(--border)] rounded-xl p-3">
+        <div class="text-xs text-[var(--muted-foreground)]">Trait Deviation Rate</div>
+        <div id="kpi-dev" class="text-base font-mono font-bold mt-0.5">—</div>
+      </div>
+      <div class="bg-[var(--card)] border border-[var(--border)] rounded-xl p-3">
+        <div class="text-xs text-[var(--muted-foreground)]">Selected Line Share</div>
+        <div id="kpi-line" class="text-base font-mono font-bold mt-0.5">—</div>
+      </div>
+      <div class="bg-[var(--card)] border border-[var(--border)] rounded-xl p-3">
+        <div class="text-xs text-[var(--muted-foreground)]">Expected W / D / L (White)</div>
+        <div id="kpi-wdl" class="text-sm font-mono font-bold mt-1">—</div>
+      </div>
+    </div>
+
+    <!-- W/D/L bar -->
+    <div class="bg-[var(--card)] border border-[var(--border)] rounded-xl p-3.5 space-y-2">
+      <div class="flex flex-wrap items-center justify-between gap-2 text-xs">
+        <span id="wdl-title" class="font-semibold text-[var(--foreground)]">Win / Draw / Loss projection at end of selected line</span>
+        <span id="eval-tag" class="font-mono text-[var(--muted-foreground)]">eval: —</span>
+      </div>
+      <div id="wdl-bar" class="h-3.5 w-full rounded-full overflow-hidden flex bg-[var(--background)] border border-[var(--border)]"></div>
+      <div class="flex flex-wrap items-center justify-between gap-2 text-xs text-[var(--muted-foreground)]">
+        <span class="inline-flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-sm" style="background:var(--chart-2)"></span>White win</span>
+        <span class="inline-flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-sm" style="background:var(--muted-foreground)"></span>Draw</span>
+        <span class="inline-flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-sm" style="background:var(--chart-3)"></span>Black win</span>
+      </div>
+    </div>
+
+    <!-- 3-Column Interactive House of Cards -->
+    <div class="grid grid-cols-1 md:grid-cols-3 gap-4 items-start">
+      <div class="bg-[var(--card)] border border-[var(--border)] rounded-xl p-3.5 space-y-2.5">
+        <div class="flex items-center justify-between border-b border-[var(--border)] pb-2">
+          <h2 id="h-ply1" class="text-xs font-semibold uppercase tracking-wide text-[var(--muted-foreground)]">Ply 1</h2>
+          <span class="text-xs font-mono text-[var(--muted-foreground)]">engine vs traits</span>
+        </div>
+        <div id="ply1" class="space-y-2"></div>
+      </div>
+
+      <div class="bg-[var(--card)] border border-[var(--border)] rounded-xl p-3.5 space-y-2.5">
+        <div class="flex items-center justify-between border-b border-[var(--border)] pb-2">
+          <h2 id="h-ply2" class="text-xs font-semibold uppercase tracking-wide text-[var(--muted-foreground)]">Ply 2</h2>
+          <span id="sub-ply2" class="text-xs font-mono text-[var(--muted-foreground)]"></span>
+        </div>
+        <div id="ply2" class="space-y-2"></div>
+      </div>
+
+      <div class="bg-[var(--card)] border border-[var(--border)] rounded-xl p-3.5 space-y-2.5">
+        <div class="flex items-center justify-between border-b border-[var(--border)] pb-2">
+          <h2 id="h-ply3" class="text-xs font-semibold uppercase tracking-wide text-[var(--muted-foreground)]">Ply 3</h2>
+          <span id="sub-ply3" class="text-xs font-mono text-[var(--muted-foreground)]"></span>
+        </div>
+        <div id="ply3" class="space-y-2"></div>
+      </div>
+    </div>
+
+    <!-- Live Bayesian Trait Update Panel -->
+    <div class="bg-[var(--card)] border border-[var(--border)] rounded-xl p-4 space-y-3">
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <div>
+          <h2 id="trait-title" class="text-sm font-semibold">White Trait Weights (Bayesian Posterior)</h2>
+          <p class="text-xs text-[var(--muted-foreground)]">
+            Click <b>"Observe Ply 1 move"</b> to update the particle filter's belief over White's latent traits from the move you selected above.
+          </p>
+        </div>
+        <button id="btn-observe" class="px-3.5 py-1.5 rounded-lg text-xs font-semibold bg-[var(--primary)] text-[var(--primary-foreground)] hover:opacity-90 transition cursor-pointer">
+          Observe Ply 1 move
+        </button>
+      </div>
+      <div id="trait-bars" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 text-xs"></div>
+      <div id="obs-log" class="text-xs font-mono text-[var(--muted-foreground)] pt-1 border-t border-[var(--border)]">
+        Observed moves: none yet (using archetype prior)
+      </div>
+    </div>
+  </div>
+
+  <script>
+    (() => {
+      // Exact constants from mc/chess/model.py & scenarios.py
+      const TRAITS = ["risk_appetite", "sharpness_pref", "endgame_grind", "novelty_drive", "tilt_sensitivity", "time_trouble_calm"];
+      const TC = {
+        classical: { beta_scale: 3.80, default_clock: 3600, chaos_amp: 0.75, draw_bonus: 0.22 },
+        rapid:     { beta_scale: 2.70, default_clock: 900,  chaos_amp: 1.00, draw_bonus: 0.14 },
+        blitz:     { beta_scale: 1.90, default_clock: 180,  chaos_amp: 1.25, draw_bonus: 0.06 },
+        bullet:    { beta_scale: 1.25, default_clock: 60,   chaos_amp: 1.45, draw_bonus: 0.00 },
+      };
+      const ARCH = {
+        magnus:  { name: "Magnus Carlsen",  elo: { classical: 2830, rapid: 2825, blitz: 2890, bullet: 2950 }, mean: [0.15, 0.05, 1.35, 0.65, -0.35, 1.25], std: [0.45, 0.45, 0.40, 0.45, 0.35, 0.35] },
+        hikaru:  { name: "Hikaru Nakamura", elo: { classical: 2802, rapid: 2765, blitz: 2880, bullet: 2945 }, mean: [0.75, 1.05, 0.25, 0.55,  0.45, 1.35], std: [0.45, 0.45, 0.45, 0.45, 0.40, 0.35] },
+        unknown: { name: "Unknown Player",  elo: { classical: 2780, rapid: 2780, blitz: 2820, bullet: 2850 }, mean: [0, 0, 0, 0, 0, 0], std: [1, 1, 1, 1, 1, 1] },
+      };
+      const STYLE_COLOR = {
+        engine_best: "var(--chart-2)",
+        grind: "var(--chart-1)",
+        solid: "var(--muted-foreground)",
+        sideline: "var(--chart-4)",
+        sharp: "var(--chart-3)",
+        retaliate: "var(--chart-3)",
+        simplify: "var(--chart-5)",
+      };
+
+      const SCENARIOS = {
+        opening: {
+          root: "open_root",
+          nodes: {
+            open_root: { side: "white", eval_cp: 20, moves: [
+              { san: "e4",  label: "Mainline open",       style: "engine_best", cp_loss: 0,  sharpness: 0.75, risk: 0.45, novelty: 0.10, endgame_entry: 0.00, simplification: 0.00, retaliation: 0.25, eval_after_cp: 20, provocative: true, next: "open_after_e4" },
+              { san: "d4",  label: "Positional squeeze",  style: "grind",       cp_loss: 3,  sharpness: 0.35, risk: 0.15, novelty: 0.10, endgame_entry: 0.75, simplification: 0.20, retaliation: 0.00, eval_after_cp: 17, provocative: false, next: "open_after_d4" },
+              { san: "c4",  label: "English sideline",    style: "sideline",    cp_loss: 10, sharpness: 0.25, risk: 0.20, novelty: 0.80, endgame_entry: 0.60, simplification: 0.15, retaliation: 0.00, eval_after_cp: 10, provocative: false, next: "open_after_c4" },
+              { san: "Nf3", label: "Flexible Reti",       style: "solid",       cp_loss: 12, sharpness: 0.15, risk: 0.05, novelty: 0.65, endgame_entry: 0.45, simplification: 0.30, retaliation: 0.00, eval_after_cp: 8,  provocative: false, next: "open_after_c4" },
+            ]},
+            open_after_e4: { side: "black", eval_cp: 20, moves: [
+              { san: "e5", label: "Classical symmetry",   style: "engine_best", cp_loss: 0,  sharpness: 0.45, risk: 0.15, novelty: 0.05, endgame_entry: 0.45, simplification: 0.35, retaliation: 0.10, eval_after_cp: 20, provocative: false, next: "open_e4_e5" },
+              { san: "c5", label: "Sicilian counter",     style: "sharp",       cp_loss: 5,  sharpness: 0.95, risk: 0.70, novelty: 0.20, endgame_entry: 0.10, simplification: 0.00, retaliation: 0.85, eval_after_cp: 25, provocative: true,  next: "open_e4_c5" },
+              { san: "e6", label: "French / flexible",    style: "solid",       cp_loss: 18, sharpness: 0.30, risk: 0.25, novelty: 0.55, endgame_entry: 0.55, simplification: 0.20, retaliation: 0.15, eval_after_cp: 38, provocative: false, next: "open_e4_e5" },
+            ]},
+            open_after_d4: { side: "black", eval_cp: 17, moves: [
+              { san: "Nf6", label: "Indian complex",      style: "engine_best", cp_loss: 0,  sharpness: 0.55, risk: 0.35, novelty: 0.15, endgame_entry: 0.40, simplification: 0.10, retaliation: 0.35, eval_after_cp: 17, provocative: false, next: "open_d4_nf6" },
+              { san: "d5",  label: "Classical QGD",       style: "solid",       cp_loss: 4,  sharpness: 0.20, risk: 0.05, novelty: 0.05, endgame_entry: 0.65, simplification: 0.40, retaliation: 0.00, eval_after_cp: 21, provocative: false, next: "open_d4_nf6" },
+              { san: "f5",  label: "Dutch gamble",        style: "retaliate",   cp_loss: 42, sharpness: 0.95, risk: 0.95, novelty: 0.85, endgame_entry: 0.00, simplification: 0.00, retaliation: 0.90, eval_after_cp: 59, provocative: true,  next: "open_d4_nf6" },
+            ]},
+            open_after_c4: { side: "black", eval_cp: 10, moves: [
+              { san: "e5",  label: "Claim center",        style: "engine_best", cp_loss: 0,  sharpness: 0.65, risk: 0.40, novelty: 0.20, endgame_entry: 0.20, simplification: 0.10, retaliation: 0.45, eval_after_cp: 10, provocative: false, next: "open_d4_nf6" },
+              { san: "Nf6", label: "Keep tension",        style: "solid",       cp_loss: 3,  sharpness: 0.30, risk: 0.15, novelty: 0.15, endgame_entry: 0.65, simplification: 0.25, retaliation: 0.00, eval_after_cp: 13, provocative: false, next: "open_d4_nf6" },
+              { san: "c5",  label: "Symmetrical",         style: "grind",       cp_loss: 9,  sharpness: 0.25, risk: 0.10, novelty: 0.45, endgame_entry: 0.70, simplification: 0.40, retaliation: 0.00, eval_after_cp: 19, provocative: false, next: "open_d4_nf6" },
+            ]},
+            open_e4_e5: { side: "white", eval_cp: 20, moves: [
+              { san: "Bb5", label: "Ruy Lopez (best)",    style: "engine_best", cp_loss: 0,  sharpness: 0.45, risk: 0.15, novelty: 0.05, endgame_entry: 0.70, simplification: 0.25, retaliation: 0.10, eval_after_cp: 20 },
+              { san: "Bc4", label: "Italian slow grind",  style: "grind",       cp_loss: 6,  sharpness: 0.30, risk: 0.10, novelty: 0.35, endgame_entry: 0.80, simplification: 0.20, retaliation: 0.00, eval_after_cp: 14 },
+              { san: "f4",  label: "King's Gambit blitz", style: "retaliate",   cp_loss: 68, sharpness: 1.00, risk: 0.95, novelty: 0.90, endgame_entry: 0.00, simplification: 0.00, retaliation: 0.95, eval_after_cp: -48 },
+            ]},
+            open_e4_c5: { side: "white", eval_cp: 25, moves: [
+              { san: "Nf3/d4", label: "Open Sicilian",    style: "engine_best", cp_loss: 0,  sharpness: 0.95, risk: 0.65, novelty: 0.10, endgame_entry: 0.10, simplification: 0.00, retaliation: 0.75, eval_after_cp: 25 },
+              { san: "Bb5",    label: "Rossolimo squeeze",style: "grind",       cp_loss: 8,  sharpness: 0.30, risk: 0.15, novelty: 0.45, endgame_entry: 0.85, simplification: 0.35, retaliation: 0.05, eval_after_cp: 17 },
+              { san: "c3",     label: "Alapin practical", style: "sideline",    cp_loss: 24, sharpness: 0.35, risk: 0.20, novelty: 0.75, endgame_entry: 0.40, simplification: 0.25, retaliation: 0.15, eval_after_cp: 1 },
+            ]},
+            open_d4_nf6: { side: "white", eval_cp: 18, moves: [
+              { san: "g3",  label: "Catalan squeeze",     style: "engine_best", cp_loss: 0,  sharpness: 0.35, risk: 0.15, novelty: 0.20, endgame_entry: 0.90, simplification: 0.20, retaliation: 0.00, eval_after_cp: 18 },
+              { san: "Bg5", label: "Trompowsky ambush",   style: "sharp",       cp_loss: 18, sharpness: 0.80, risk: 0.60, novelty: 0.75, endgame_entry: 0.15, simplification: 0.05, retaliation: 0.65, eval_after_cp: 0 },
+              { san: "Nf3", label: "Solid London/QGD",    style: "solid",       cp_loss: 7,  sharpness: 0.15, risk: 0.05, novelty: 0.15, endgame_entry: 0.60, simplification: 0.40, retaliation: 0.00, eval_after_cp: 11 },
+            ]},
+          },
+        },
+        retaliation: {
+          root: "ret_root",
+          nodes: {
+            ret_root: { side: "white", eval_cp: 65, moves: [
+              { san: "Nxg5!", label: "Accept & calculate", style: "engine_best", cp_loss: 0,  sharpness: 0.75, risk: 0.50, novelty: 0.10, endgame_entry: 0.10, simplification: 0.15, retaliation: 0.55, eval_after_cp: 65, provocative: true,  next: "ret_sharp_reply" },
+              { san: "f4!?",  label: "Counter-punch",      style: "retaliate",   cp_loss: 24, sharpness: 0.95, risk: 0.85, novelty: 0.55, endgame_entry: 0.00, simplification: 0.00, retaliation: 0.95, eval_after_cp: 41, provocative: true,  next: "ret_sharp_reply" },
+              { san: "Qd3",   label: "Solid retreat",      style: "solid",       cp_loss: 30, sharpness: 0.25, risk: 0.10, novelty: 0.15, endgame_entry: 0.60, simplification: 0.35, retaliation: 0.00, eval_after_cp: 35, provocative: false, next: "ret_quiet_reply" },
+              { san: "Qxd6",  label: "Trade & grind",      style: "grind",       cp_loss: 18, sharpness: 0.15, risk: 0.05, novelty: 0.10, endgame_entry: 0.95, simplification: 0.65, retaliation: 0.00, eval_after_cp: 47, provocative: false, next: "ret_quiet_reply" },
+            ]},
+            ret_sharp_reply: { side: "black", eval_cp: 50, moves: [
+              { san: "Qh4+", label: "Forcing check",       style: "retaliate",   cp_loss: 15, sharpness: 1.00, risk: 0.90, novelty: 0.35, endgame_entry: 0.00, simplification: 0.00, retaliation: 0.95, eval_after_cp: 65, provocative: true,  next: "ret_white_finish" },
+              { san: "Bxg5", label: "Recapture (best)",    style: "engine_best", cp_loss: 0,  sharpness: 0.60, risk: 0.35, novelty: 0.00, endgame_entry: 0.20, simplification: 0.25, retaliation: 0.35, eval_after_cp: 50, provocative: false, next: "ret_white_finish" },
+              { san: "Qe7",  label: "Retreat & regroup",   style: "solid",       cp_loss: 38, sharpness: 0.20, risk: 0.10, novelty: 0.05, endgame_entry: 0.45, simplification: 0.35, retaliation: 0.00, eval_after_cp: 88, provocative: false, next: "ret_white_finish" },
+            ]},
+            ret_quiet_reply: { side: "black", eval_cp: 40, moves: [
+              { san: "c5",   label: "Active counterplay",  style: "engine_best", cp_loss: 0,  sharpness: 0.55, risk: 0.35, novelty: 0.20, endgame_entry: 0.20, simplification: 0.10, retaliation: 0.45, eval_after_cp: 40, provocative: false, next: "ret_white_finish" },
+              { san: "Nxd6", label: "Passive defense",     style: "solid",       cp_loss: 14, sharpness: 0.10, risk: 0.05, novelty: 0.00, endgame_entry: 0.80, simplification: 0.60, retaliation: 0.00, eval_after_cp: 54, provocative: false, next: "ret_white_finish" },
+              { san: "h5",   label: "Re-ignite kingside",  style: "retaliate",   cp_loss: 48, sharpness: 0.90, risk: 0.85, novelty: 0.65, endgame_entry: 0.00, simplification: 0.00, retaliation: 0.85, eval_after_cp: 88, provocative: true,  next: "ret_white_finish" },
+            ]},
+            ret_white_finish: { side: "white", eval_cp: 60, moves: [
+              { san: "Rfe1", label: "Central precision",   style: "engine_best", cp_loss: 0,  sharpness: 0.40, risk: 0.15, novelty: 0.05, endgame_entry: 0.55, simplification: 0.25, retaliation: 0.15, eval_after_cp: 60 },
+              { san: "e5!",  label: "Knockout blow",       style: "sharp",       cp_loss: 22, sharpness: 0.95, risk: 0.80, novelty: 0.40, endgame_entry: 0.00, simplification: 0.00, retaliation: 0.85, eval_after_cp: 38 },
+              { san: "Kf1",  label: "Safe consolidation",  style: "grind",       cp_loss: 10, sharpness: 0.15, risk: 0.05, novelty: 0.00, endgame_entry: 0.85, simplification: 0.45, retaliation: 0.00, eval_after_cp: 50 },
+            ]},
+          },
+        },
+        endgame: {
+          root: "end_root",
+          nodes: {
+            end_root: { side: "white", eval_cp: 42, moves: [
+              { san: "Ke3",  label: "Exact centralization", style: "engine_best", cp_loss: 0,  sharpness: 0.15, risk: 0.05, novelty: 0.05, endgame_entry: 0.75, simplification: 0.25, retaliation: 0.00, eval_after_cp: 42, provocative: false, next: "end_reply" },
+              { san: "h4!",  label: "Minor-piece squeeze",  style: "grind",       cp_loss: 6,  sharpness: 0.25, risk: 0.15, novelty: 0.40, endgame_entry: 1.00, simplification: 0.05, retaliation: 0.10, eval_after_cp: 36, provocative: false, next: "end_reply" },
+              { san: "Rxe8", label: "Drawish rook trade",   style: "simplify",    cp_loss: 28, sharpness: 0.05, risk: 0.00, novelty: 0.00, endgame_entry: 0.20, simplification: 0.95, retaliation: 0.00, eval_after_cp: 14, provocative: false, next: "end_reply" },
+              { san: "g4!?", label: "Speculative push",     style: "sharp",       cp_loss: 38, sharpness: 0.85, risk: 0.85, novelty: 0.70, endgame_entry: 0.25, simplification: 0.00, retaliation: 0.55, eval_after_cp: 4,  provocative: true,  next: "end_reply" },
+            ]},
+            end_reply: { side: "black", eval_cp: 36, moves: [
+              { san: "Kd6", label: "Active king (best)",   style: "engine_best", cp_loss: 0,  sharpness: 0.20, risk: 0.10, novelty: 0.05, endgame_entry: 0.70, simplification: 0.35, retaliation: 0.00, eval_after_cp: 36, provocative: false, next: "end_finish" },
+              { san: "f5",  label: "Create counterplay",   style: "retaliate",   cp_loss: 20, sharpness: 0.80, risk: 0.70, novelty: 0.35, endgame_entry: 0.20, simplification: 0.15, retaliation: 0.80, eval_after_cp: 56, provocative: true,  next: "end_finish" },
+              { san: "a6",  label: "Sit tight fortress",   style: "solid",       cp_loss: 10, sharpness: 0.05, risk: 0.00, novelty: 0.00, endgame_entry: 0.60, simplification: 0.55, retaliation: 0.00, eval_after_cp: 46, provocative: false, next: "end_finish" },
+            ]},
+            end_finish: { side: "white", eval_cp: 44, moves: [
+              { san: "Kd4", label: "Maximum clamp",        style: "engine_best", cp_loss: 0,  sharpness: 0.20, risk: 0.10, novelty: 0.00, endgame_entry: 0.90, simplification: 0.20, retaliation: 0.00, eval_after_cp: 44 },
+              { san: "c5!", label: "Dynamic break",        style: "sharp",       cp_loss: 19, sharpness: 0.85, risk: 0.75, novelty: 0.45, endgame_entry: 0.25, simplification: 0.00, retaliation: 0.55, eval_after_cp: 25 },
+              { san: "Rb8", label: "Bank half-point",      style: "simplify",    cp_loss: 30, sharpness: 0.05, risk: 0.00, novelty: 0.00, endgame_entry: 0.10, simplification: 0.95, retaliation: 0.00, eval_after_cp: 14 },
+            ]},
+          },
+        },
+      };
+
+      const M = 600;
+      let rngSeed = 42;
+      function rand() {
+        rngSeed = (rngSeed + 0x6D2B79F5) >>> 0;
+        let t = Math.imul(rngSeed ^ (rngSeed >>> 15), 1 | rngSeed);
+        t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+        return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+      }
+      function randn() {
+        let u = 0, v = 0;
+        while (u === 0) u = rand();
+        while (v === 0) v = rand();
+        return Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * v);
+      }
+      function logsumexp(arr) {
+        let mx = -Infinity;
+        for (let i = 0; i < arr.length; i++) if (arr[i] > mx) mx = arr[i];
+        let s = 0;
+        for (let i = 0; i < arr.length; i++) s += Math.exp(arr[i] - mx);
+        return mx + Math.log(s);
+      }
+      function softmax(logits) {
+        const lse = logsumexp(logits);
+        return logits.map(v => Math.exp(v - lse));
+      }
+
+      // Exact port of model.py
+      function moveLogProbs(node, ctx, theta) {
+        const tc = TC[ctx.tc];
+        const eloMult = Math.max(0.35, 1 + (ctx.elo - 2400) / 800);
+        const clockFrac = Math.min(1, Math.max(0.05, ctx.clock / tc.default_clock));
+        const pressure = 1 - clockFrac;
+        const calm = Math.max(-2, Math.min(2, theta[5]));
+        const calmMod = Math.max(0.35, Math.min(1.35, 1 - pressure * (0.45 - 0.18 * calm)));
+        const beta = tc.beta_scale * eloMult * calmMod;
+
+        const negStreak = Math.max(0, -ctx.streak) / 3;
+        const prov = ctx.prevProv ? ctx.prevSharp : 0.3 * ctx.prevSharp;
+        const slightEdge = Math.abs(ctx.evalCp) >= 15 && Math.abs(ctx.evalCp) <= 120 ? 1 : 0.3;
+        const novMult = ctx.tc === "blitz" || ctx.tc === "bullet" ? 1.15 : 0.75;
+
+        const logits = node.moves.map(mv => {
+          const eng = -beta * (mv.cp_loss / 100);
+          const phi = [
+            mv.risk * tc.chaos_amp,
+            mv.sharpness * tc.chaos_amp,
+            mv.endgame_entry + 0.35 * (1 - mv.simplification) * slightEdge,
+            mv.novelty * novMult,
+            (negStreak + prov) * (0.9 * mv.retaliation + 0.6 * mv.risk - 0.5 * mv.simplification),
+            pressure * (0.65 * (mv.cp_loss === 0 ? 1 : 0) - 0.45 * mv.risk),
+          ];
+          let tSum = 0;
+          for (let d = 0; d < 6; d++) tSum += theta[d] * phi[d];
+          let b = 0;
+          if (ctx.matchState === "need_win") b += -1.1 * mv.simplification + 0.45 * mv.risk + 0.35 * mv.sharpness;
+          else if (ctx.matchState === "draw_ok") b += 0.9 * mv.simplification - 0.55 * mv.risk;
+          if (ctx.streak > 0) b += 0.12 * Math.min(ctx.streak, 4) * (mv.endgame_entry + 0.5 * mv.retaliation);
+          if (ctx.prevProv) b -= 0.25 * mv.simplification;
+          return eng + tSum + b;
+        });
+        const lse = logsumexp(logits);
+        return logits.map(v => v - lse);
+      }
+
+      function predictive(node, ctx, particles, weights) {
+        const avg = new Array(node.moves.length).fill(0);
+        for (let i = 0; i < particles.length; i++) {
+          const lp = moveLogProbs(node, ctx, particles[i]);
+          for (let j = 0; j < avg.length; j++) avg[j] += weights[i] * Math.exp(lp[j]);
+        }
+        const s = avg.reduce((a, b) => a + b, 0);
+        return avg.map(v => v / s);
+      }
+
+      function wdl(evalCp, wElo, bElo, tcName) {
+        const adj = evalCp + 0.18 * (wElo - bElo);
+        const dLog = -0.35 + 4.8 * TC[tcName].draw_bonus - 0.0028 * Math.abs(adj);
+        const ps = softmax([adj / 160, dLog, -adj / 160]);
+        return { win: ps[0], draw: ps[1], loss: ps[2] };
+      }
+
+      // Live Particle Filters for White & Black
+      let whiteParticles = [], whiteLogW = [], blackParticles = [], blackLogW = [];
+      let obsLog = [];
+      let sel = [0, 0, 0];
+
+      function initFilter(archKey) {
+        const a = ARCH[archKey];
+        const parts = [];
+        for (let i = 0; i < M; i++) {
+          parts.push(a.mean.map((m, d) => m + randn() * a.std[d]));
+        }
+        const lw = new Array(M).fill(-Math.log(M));
+        return { parts, lw };
+      }
+      function normW(lw) {
+        const lse = logsumexp(lw);
+        return lw.map(v => Math.exp(v - lse));
+      }
+      function traitStats(parts, lw) {
+        const w = normW(lw);
+        const mu = new Array(6).fill(0), sd = new Array(6).fill(0);
+        for (let d = 0; d < 6; d++) {
+          for (let i = 0; i < parts.length; i++) mu[d] += w[i] * parts[i][d];
+          let v = 0;
+          for (let i = 0; i < parts.length; i++) v += w[i] * (parts[i][d] - mu[d]) ** 2;
+          sd[d] = Math.sqrt(Math.max(0, v));
+        }
+        return { mu, sd };
+      }
+
+      function resetFilters() {
+        rngSeed = 42;
+        const [wk, bk] = document.getElementById("sel-matchup").value.split("|");
+        const wf = initFilter(wk), bf = initFilter(bk);
+        whiteParticles = wf.parts; whiteLogW = wf.lw;
+        blackParticles = bf.parts; blackLogW = bf.lw;
+        obsLog = [];
+        sel = [0, 0, 0];
+      }
+
+      function situationParams() {
+        const v = document.getElementById("sel-sit").value;
+        if (v === "win3") return { streak: 3, matchState: "normal" };
+        if (v === "lose2") return { streak: -2, matchState: "normal" };
+        if (v === "mustwin") return { streak: -1, matchState: "need_win" };
+        if (v === "drawok") return { streak: 0, matchState: "draw_ok" };
+        return { streak: 0, matchState: "normal" };
+      }
+
+      function cardHTML(mv, prob, cum, active, isBest, key) {
+        const c = STYLE_COLOR[mv.style] || "var(--primary)";
+        const borderStyle = active ? `border-color:${c}; box-shadow:0 0 0 1px ${c};` : "";
+        return `
+          <button data-pick="${key}" class="w-full text-left rounded-lg border border-[var(--border)] bg-[var(--background)] p-2.5 transition cursor-pointer hover:opacity-95" style="${borderStyle}">
+            <div class="flex items-center justify-between gap-2">
+              <div class="flex items-center gap-1.5 min-w-0">
+                <span class="w-2 h-2 rounded-full shrink-0" style="background:${c}"></span>
+                <span class="font-mono font-bold text-sm">${mv.san}</span>
+                ${isBest ? `<span class="text-xs px-1.5 py-0.2 rounded bg-[var(--card)] border border-[var(--border)] text-[var(--muted-foreground)]">best</span>` : ""}
+              </div>
+              <span class="font-mono text-xs font-bold tabular-nums">${(prob * 100).toFixed(1)}%</span>
+            </div>
+            <div class="text-xs text-[var(--muted-foreground)] mt-0.5 truncate">${mv.label} · cp loss ${mv.cp_loss}</div>
+            <div class="mt-2 h-1.5 rounded-full bg-[var(--card)] overflow-hidden">
+              <div class="h-full rounded-full transition-all duration-300" style="width:${Math.max(2, prob * 100).toFixed(1)}%; background:${c}"></div>
+            </div>
+            <div class="mt-1 flex items-center justify-between text-xs text-[var(--muted-foreground)] font-mono tabular-nums">
+              <span>path ${(cum * 100).toFixed(1)}%</span>
+              <span>eval ${mv.eval_after_cp >= 0 ? "+" : ""}${mv.eval_after_cp}cp</span>
+            </div>
+          </button>
+        `;
+      }
+
+      function render() {
+        const scKey = document.getElementById("sel-scenario").value;
+        const tc = document.getElementById("sel-tc").value;
+        const [wk, bk] = document.getElementById("sel-matchup").value.split("|");
+        const sit = situationParams();
+        const sc = SCENARIOS[scKey];
+
+        const wElo = ARCH[wk].elo[tc], bElo = ARCH[bk].elo[tc];
+        const wCtx0 = { tc, clock: TC[tc].default_clock, elo: wElo, streak: sit.streak, evalCp: sc.nodes[sc.root].eval_cp, matchState: sit.matchState, prevSharp: scKey === "retaliation" ? 0.8 : 0.0, prevProv: scKey === "retaliation" };
+        const bCtx0 = { tc, clock: TC[tc].default_clock, elo: bElo, streak: 0, evalCp: sc.nodes[sc.root].eval_cp, matchState: "normal", prevSharp: 0.0, prevProv: false };
+
+        const ww = normW(whiteLogW), bw = normW(blackLogW);
+
+        // Ply 1
+        const n1 = sc.nodes[sc.root];
+        const p1 = predictive(n1, wCtx0, whiteParticles, ww);
+        if (sel[0] >= n1.moves.length) sel[0] = 0;
+        const m1 = n1.moves[sel[0]];
+        const bestIdx1 = n1.moves.reduce((bi, m, i) => m.cp_loss < n1.moves[bi].cp_loss ? i : bi, 0);
+
+        document.getElementById("h-ply1").textContent = `Ply 1 · ${ARCH[wk].name.split(" ")[0]} (W)`;
+        document.getElementById("ply1").innerHTML = n1.moves
+          .map((m, i) => cardHTML(m, p1[i], p1[i], i === sel[0], i === bestIdx1, `0:${i}`))
+          .join("");
+
+        // Ply 2 (Black reply)
+        const n2 = sc.nodes[m1.next];
+        const bCtx1 = { ...bCtx0, evalCp: m1.eval_after_cp, prevSharp: m1.sharpness, prevProv: m1.provocative };
+        const p2 = predictive(n2, bCtx1, blackParticles, bw);
+        if (sel[1] >= n2.moves.length) sel[1] = 0;
+        const m2 = n2.moves[sel[1]];
+        const bestIdx2 = n2.moves.reduce((bi, m, i) => m.cp_loss < n2.moves[bi].cp_loss ? i : bi, 0);
+
+        document.getElementById("h-ply2").textContent = `Ply 2 · ${ARCH[bk].name.split(" ")[0]} (B)`;
+        document.getElementById("sub-ply2").textContent = `after ${m1.san}`;
+        document.getElementById("ply2").innerHTML = n2.moves
+          .map((m, i) => cardHTML(m, p2[i], p1[sel[0]] * p2[i], i === sel[1], i === bestIdx2, `1:${i}`))
+          .join("");
+
+        // Ply 3 (White retaliation / follow-up)
+        const n3 = sc.nodes[m2.next];
+        const wCtx2 = { ...wCtx0, evalCp: m2.eval_after_cp, prevSharp: m2.sharpness, prevProv: m2.provocative };
+        const p3 = predictive(n3, wCtx2, whiteParticles, ww);
+        if (sel[2] >= n3.moves.length) sel[2] = 0;
+        const m3 = n3.moves[sel[2]];
+        const bestIdx3 = n3.moves.reduce((bi, m, i) => m.cp_loss < n3.moves[bi].cp_loss ? i : bi, 0);
+
+        document.getElementById("h-ply3").textContent = `Ply 3 · ${ARCH[wk].name.split(" ")[0]} (W)`;
+        document.getElementById("sub-ply3").textContent = `after ${m1.san} → ${m2.san}`;
+        document.getElementById("ply3").innerHTML = n3.moves
+          .map((m, i) => cardHTML(m, p3[i], p1[sel[0]] * p2[sel[1]] * p3[i], i === sel[2], i === bestIdx3, `2:${i}`))
+          .join("");
+
+        // KPIs
+        const bestMv = n1.moves[bestIdx1];
+        const devRate = 1 - p1[bestIdx1];
+        const lineShare = p1[sel[0]] * p2[sel[1]] * p3[sel[2]];
+        const outcome = wdl(m3.eval_after_cp, wElo, bElo, tc);
+
+        document.getElementById("kpi-best").textContent = `${bestMv.san} (${(p1[bestIdx1] * 100).toFixed(1)}%)`;
+        document.getElementById("kpi-dev").textContent = `${(devRate * 100).toFixed(1)}%`;
+        document.getElementById("kpi-line").textContent = `${(lineShare * 100).toFixed(1)}%`;
+        document.getElementById("kpi-wdl").textContent = `${(outcome.win * 100).toFixed(0)} / ${(outcome.draw * 100).toFixed(0)} / ${(outcome.loss * 100).toFixed(0)}%`;
+        document.getElementById("eval-tag").textContent = `${m1.san} → ${m2.san} → ${m3.san} · eval ${m3.eval_after_cp >= 0 ? "+" : ""}${m3.eval_after_cp}cp`;
+        document.getElementById("wdl-bar").innerHTML = `
+          <div style="width:${(outcome.win * 100).toFixed(1)}%; background:var(--chart-2);" title="Win ${(outcome.win * 100).toFixed(1)}%"></div>
+          <div style="width:${(outcome.draw * 100).toFixed(1)}%; background:var(--muted-foreground);" title="Draw ${(outcome.draw * 100).toFixed(1)}%"></div>
+          <div style="width:${(outcome.loss * 100).toFixed(1)}%; background:var(--chart-3);" title="Loss ${(outcome.loss * 100).toFixed(1)}%"></div>
+        `;
+
+        // Trait posterior bars
+        document.getElementById("trait-title").textContent = `${ARCH[wk].name} (W) — Trait Weight Posterior`;
+        const ts = traitStats(whiteParticles, whiteLogW);
+        document.getElementById("trait-bars").innerHTML = TRAITS.map((name, d) => {
+          const pct = Math.max(0, Math.min(100, ((ts.mu[d] + 2) / 4) * 100));
+          return `
+            <div class="rounded-lg border border-[var(--border)] bg-[var(--background)] p-2.5 space-y-1.5">
+              <div class="flex items-center justify-between">
+                <span class="font-mono text-[var(--foreground)]">${name}</span>
+                <span class="font-mono tabular-nums font-semibold">${ts.mu[d] >= 0 ? "+" : ""}${ts.mu[d].toFixed(2)} ± ${ts.sd[d].toFixed(2)}</span>
+              </div>
+              <div class="relative h-2 rounded-full bg-[var(--card)]">
+                <div class="absolute top-0 bottom-0 left-1/2 w-px bg-[var(--muted-foreground)] opacity-50"></div>
+                <div class="absolute top-[-2px] bottom-[-2px] w-2.5 rounded-full -ml-1.25 transition-all duration-300" style="left:${pct.toFixed(1)}%; background:var(--primary);"></div>
+              </div>
+            </div>
+          `;
+        }).join("");
+
+        document.getElementById("obs-log").textContent = obsLog.length
+          ? `Observed moves (${obsLog.length}): ${obsLog.join(" → ")}`
+          : `Observed moves: none yet (using ${ARCH[wk].name} prior)`;
+
+        document.querySelectorAll("[data-pick]").forEach(btn => {
+          btn.addEventListener("click", () => {
+            const [ply, idx] = btn.dataset.pick.split(":").map(Number);
+            sel[ply] = idx;
+            if (ply === 0) { sel[1] = 0; sel[2] = 0; }
+            if (ply === 1) { sel[2] = 0; }
+            render();
+          });
+        });
+      }
+
+      document.getElementById("btn-observe").addEventListener("click", () => {
+        const scKey = document.getElementById("sel-scenario").value;
+        const tc = document.getElementById("sel-tc").value;
+        const [wk] = document.getElementById("sel-matchup").value.split("|");
+        const sit = situationParams();
+        const sc = SCENARIOS[scKey];
+        const n1 = sc.nodes[sc.root];
+        const wCtx0 = { tc, clock: TC[tc].default_clock, elo: ARCH[wk].elo[tc], streak: sit.streak, evalCp: n1.eval_cp, matchState: sit.matchState, prevSharp: scKey === "retaliation" ? 0.8 : 0.0, prevProv: scKey === "retaliation" };
+        for (let i = 0; i < M; i++) {
+          whiteLogW[i] += moveLogProbs(n1, wCtx0, whiteParticles[i])[sel[0]];
+        }
+        const lse = logsumexp(whiteLogW);
+        for (let i = 0; i < M; i++) whiteLogW[i] -= lse;
+        obsLog.push(`${scKey}:${n1.moves[sel[0]].san}`);
+        render();
+      });
+
+      ["sel-scenario", "sel-tc", "sel-sit"].forEach(id => {
+        document.getElementById(id).addEventListener("change", () => { sel = [0, 0, 0]; render(); });
+      });
+      document.getElementById("sel-matchup").addEventListener("change", () => { resetFilters(); render(); });
+      document.getElementById("btn-reset-infer").addEventListener("click", () => { resetFilters(); render(); });
+
+      resetFilters();
+      render();
+    })();
+  </script>
+</body>
+</html>

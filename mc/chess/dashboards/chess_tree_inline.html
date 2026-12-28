@@ -1,0 +1,166 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <script src="https://www.gstatic.com/antigravity/web/dev/tailwindcss.min.js"></script>
+</head>
+<body class="bg-transparent text-[var(--foreground)] antialiased p-0 m-0">
+  <div class="py-1.5 space-y-1.5 min-w-0">
+    <div class="w-full min-w-0">
+      <svg id="tree" viewBox="0 0 690 345" class="w-full h-auto block"></svg>
+    </div>
+    <div class="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 text-xs text-[var(--muted-foreground)] px-1">
+      <div class="flex flex-wrap items-center gap-3">
+        <span class="inline-flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-sm" style="background:var(--chart-2)"></span>Engine best</span>
+        <span class="inline-flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-sm" style="background:var(--chart-1)"></span>Grind / solid</span>
+        <span class="inline-flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-sm" style="background:var(--chart-3)"></span>Sharp / retaliation</span>
+      </div>
+      <span class="font-mono">W 48.0% · D 27.6% · L 24.4% (10k rollouts)</span>
+    </div>
+  </div>
+
+  <script>
+    (() => {
+      // Exact measured output from scratch/run_chess_sim.py (Blitz, Magnus -1 vs Hikaru +1)
+      const TREE = [
+        {
+          move: "Qxd6", style: "grind", cum: 0.416, eval: "+47cp",
+          children: [
+            { move: "c5", style: "best", cum: 0.200, cond: 0.480, eval: "+40cp", children: [
+              { move: "Kf1",  style: "grind", cum: 0.091, cond: 0.456, eval: "+50cp" },
+              { move: "Rfe1", style: "best",  cum: 0.082, cond: 0.411, eval: "+60cp" },
+            ]},
+            { move: "h5", style: "sharp", cum: 0.161, cond: 0.387, eval: "+88cp", children: [
+              { move: "Kf1",  style: "grind", cum: 0.076, cond: 0.470, eval: "+50cp" },
+              { move: "Rfe1", style: "best",  cum: 0.071, cond: 0.441, eval: "+60cp" },
+            ]},
+          ],
+        },
+        {
+          move: "Nxg5!", style: "best", cum: 0.238, eval: "+65cp",
+          children: [
+            { move: "Qh4+", style: "sharp", cum: 0.173, cond: 0.728, eval: "+65cp", children: [
+              { move: "Rfe1", style: "best",  cum: 0.077, cond: 0.441, eval: "+60cp" },
+              { move: "Kf1",  style: "grind", cum: 0.070, cond: 0.403, eval: "+50cp" },
+            ]},
+            { move: "Bxg5", style: "best", cum: 0.057, cond: 0.238, eval: "+50cp", children: [
+              { move: "Rfe1", style: "best",  cum: 0.024, cond: 0.415, eval: "+60cp" },
+              { move: "Kf1",  style: "grind", cum: 0.022, cond: 0.391, eval: "+50cp" },
+            ]},
+          ],
+        },
+        {
+          move: "Qd3", style: "grind", cum: 0.202, eval: "+35cp",
+          children: [
+            { move: "c5", style: "best", cum: 0.097, cond: 0.478, eval: "+40cp", children: [
+              { move: "Kf1",  style: "grind", cum: 0.041, cond: 0.429, eval: "+50cp" },
+              { move: "Rfe1", style: "best",  cum: 0.040, cond: 0.420, eval: "+60cp" },
+            ]},
+            { move: "h5", style: "sharp", cum: 0.077, cond: 0.382, eval: "+88cp", children: [
+              { move: "Rfe1", style: "best",  cum: 0.034, cond: 0.442, eval: "+60cp" },
+              { move: "Kf1",  style: "grind", cum: 0.034, cond: 0.436, eval: "+50cp" },
+            ]},
+          ],
+        },
+      ];
+
+      const svg = document.getElementById("tree");
+      const ns = "http://www.w3.org/2000/svg";
+      function el(tag, attrs = {}, text = null) {
+        const n = document.createElementNS(ns, tag);
+        for (const [k, v] of Object.entries(attrs)) n.setAttribute(k, String(v));
+        if (text !== null) n.textContent = text;
+        return n;
+      }
+      function tok(name, fb) {
+        return getComputedStyle(document.documentElement).getPropertyValue(name).trim() || fb;
+      }
+
+      function render() {
+        while (svg.firstChild) svg.removeChild(svg.firstChild);
+        const fg = tok("--foreground", "#e5e7eb");
+        const muted = tok("--muted-foreground", "#9ca3af");
+        const card = tok("--card", "#1f2937");
+        const border = tok("--card-border", "#374151");
+        const col = {
+          best: tok("--chart-2", "#10b981"),
+          grind: tok("--chart-1", "#3b82f6"),
+          sharp: tok("--chart-3", "#f97316"),
+        };
+
+        const colX = [8, 128, 304, 484];
+        const colW = [82, 130, 136, 198];
+        ["Position", "Magnus (W)", "Hikaru (B)", "Magnus Follow-up (W)"].forEach((lbl, i) => {
+          svg.appendChild(el("text", { x: colX[i] + colW[i] / 2, y: 16, "text-anchor": "middle", fill: muted, "font-size": 11, "font-weight": "600" }, lbl));
+        });
+
+        const leaves = [];
+        TREE.forEach(n1 => n1.children.forEach(n2 => n2.children.forEach(n3 => leaves.push({ n1, n2, n3 }))));
+        const topY = 28, botY = 336;
+        const stepY = (botY - topY) / leaves.length;
+
+        const pos3 = leaves.map((lf, i) => ({ lf, y: topY + (i + 0.5) * stepY }));
+        const l2Map = new Map(), l1Map = new Map();
+        pos3.forEach(({ lf, y }) => {
+          if (!l2Map.has(lf.n2)) l2Map.set(lf.n2, { ys: [], n1: lf.n1, n2: lf.n2 });
+          l2Map.get(lf.n2).ys.push(y);
+          if (!l1Map.has(lf.n1)) l1Map.set(lf.n1, { ys: [], n1: lf.n1 });
+          l1Map.get(lf.n1).ys.push(y);
+        });
+        const avg = a => a.reduce((x, y) => x + y, 0) / a.length;
+        const rootY = avg(pos3.map(p => p.y));
+
+        // Edges
+        l1Map.forEach(({ ys, n1 }) => {
+          const y1 = avg(ys), x0 = colX[0] + colW[0], x1 = colX[1], mx = (x0 + x1) / 2;
+          svg.appendChild(el("path", { d: `M${x0},${rootY} C${mx},${rootY} ${mx},${y1} ${x1},${y1}`, fill: "none", stroke: col[n1.style], "stroke-width": Math.max(1.8, n1.cum * 14), opacity: 0.55 }));
+        });
+        l2Map.forEach(({ ys, n1, n2 }) => {
+          const y0 = avg(l1Map.get(n1).ys), y1 = avg(ys), x0 = colX[1] + colW[1], x1 = colX[2], mx = (x0 + x1) / 2;
+          svg.appendChild(el("path", { d: `M${x0},${y0} C${mx},${y0} ${mx},${y1} ${x1},${y1}`, fill: "none", stroke: col[n2.style], "stroke-width": Math.max(1.4, n2.cum * 18), opacity: 0.52 }));
+        });
+        pos3.forEach(({ lf, y }) => {
+          const y0 = avg(l2Map.get(lf.n2).ys), x0 = colX[2] + colW[2], x1 = colX[3], mx = (x0 + x1) / 2;
+          svg.appendChild(el("path", { d: `M${x0},${y0} C${mx},${y0} ${mx},${y} ${x1},${y}`, fill: "none", stroke: col[lf.n3.style], "stroke-width": Math.max(1.2, lf.n3.cum * 28), opacity: 0.48 }));
+        });
+
+        // Root card
+        svg.appendChild(el("rect", { x: colX[0], y: rootY - 24, width: colW[0], height: 48, rx: 7, fill: card, stroke: border, "stroke-width": 1.4 }));
+        svg.appendChild(el("text", { x: colX[0] + colW[0] / 2, y: rootY - 4, "text-anchor": "middle", fill: fg, "font-size": 11, "font-weight": "700" }, "Blitz"));
+        svg.appendChild(el("text", { x: colX[0] + colW[0] / 2, y: rootY + 12, "text-anchor": "middle", fill: muted, "font-size": 10, "font-family": "ui-monospace, monospace" }, "+65cp"));
+
+        // L1 cards (Magnus)
+        l1Map.forEach(({ ys, n1 }) => {
+          const y = avg(ys), h = 36, x = colX[1], w = colW[1];
+          svg.appendChild(el("rect", { x, y: y - h / 2, width: w, height: h, rx: 6, fill: card, stroke: col[n1.style], "stroke-width": 1.6 }));
+          svg.appendChild(el("rect", { x, y: y - h / 2, width: 5, height: h, rx: 2, fill: col[n1.style] }));
+          svg.appendChild(el("text", { x: x + 12, y: y - 1, fill: fg, "font-size": 11.5, "font-weight": "700", "font-family": "ui-monospace, monospace" }, n1.move));
+          svg.appendChild(el("text", { x: x + 12, y: y + 13, fill: muted, "font-size": 10, "font-family": "ui-monospace, monospace" }, `${(n1.cum * 100).toFixed(1)}% · ${n1.eval}`));
+        });
+
+        // L2 cards (Hikaru)
+        l2Map.forEach(({ ys, n2 }) => {
+          const y = avg(ys), h = 30, x = colX[2], w = colW[2];
+          svg.appendChild(el("rect", { x, y: y - h / 2, width: w, height: h, rx: 5, fill: card, stroke: col[n2.style], "stroke-width": 1.3 }));
+          svg.appendChild(el("rect", { x, y: y - h / 2, width: 4, height: h, rx: 2, fill: col[n2.style] }));
+          svg.appendChild(el("text", { x: x + 10, y: y + 4, fill: fg, "font-size": 11, "font-weight": "700", "font-family": "ui-monospace, monospace" }, n2.move));
+          svg.appendChild(el("text", { x: x + w - 7, y: y + 4, "text-anchor": "end", fill: muted, "font-size": 9.5, "font-family": "ui-monospace, monospace" }, `${(n2.cum * 100).toFixed(1)}% (${Math.round(n2.cond * 100)}%)`));
+        });
+
+        // L3 cards (Magnus follow-up)
+        pos3.forEach(({ lf, y }) => {
+          const n3 = lf.n3, h = 20, x = colX[3], w = colW[3];
+          svg.appendChild(el("rect", { x, y: y - h / 2, width: w, height: h, rx: 4, fill: card, stroke: border, "stroke-width": 0.9 }));
+          svg.appendChild(el("rect", { x, y: y - h / 2, width: 4, height: h, rx: 2, fill: col[n3.style] }));
+          svg.appendChild(el("text", { x: x + 10, y: y + 4, fill: fg, "font-size": 10.5, "font-weight": n3.cum >= 0.07 ? "700" : "500", "font-family": "ui-monospace, monospace" }, n3.move));
+          svg.appendChild(el("text", { x: x + w - 6, y: y + 4, "text-anchor": "end", fill: muted, "font-size": 9.5, "font-family": "ui-monospace, monospace" }, `${(n3.cum * 100).toFixed(1)}% · ${n3.eval}`));
+        });
+      }
+
+      window.addEventListener("themechange", render);
+      render();
+    })();
+  </script>
+</body>
+</html>

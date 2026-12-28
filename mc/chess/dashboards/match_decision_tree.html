@@ -1,0 +1,553 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Chess Match Decision Tree Simulator</title>
+  <script src="https://www.gstatic.com/antigravity/web/dev/tailwindcss.min.js"></script>
+</head>
+<body class="bg-[var(--background)] text-[var(--foreground)] antialiased m-0 p-4 sm:p-6">
+  <div class="max-w-6xl mx-auto space-y-5 min-w-0">
+    <!-- Header -->
+    <div class="flex flex-wrap items-end justify-between gap-3 border-b border-[var(--border)] pb-4">
+      <div class="space-y-1 min-w-0">
+        <div class="flex flex-wrap items-center gap-2">
+          <h1 class="text-xl font-semibold tracking-tight">Match Decision Tree Simulator</h1>
+          <span class="text-xs px-2 py-0.5 rounded-full border border-[var(--chart-2)] text-[var(--chart-2)] bg-[var(--card)]">19,899 real Chess.com games</span>
+        </div>
+        <p class="text-sm text-[var(--muted-foreground)]">
+          Pick any two Top-20 GMs and match conditions. Uses real L2-regularized move-choice and W/D/L models fitted in <span class="font-mono">mc/chess/export_match_sim.py</span> to simulate 5,000 games through the decision tree.
+        </p>
+      </div>
+      <div class="flex flex-wrap items-center gap-2 text-xs">
+        <button id="btn-swap" class="px-3 py-1.5 rounded-md bg-[var(--card)] border border-[var(--border)] hover:border-[var(--primary)] transition cursor-pointer">⇄ Swap colors</button>
+        <button id="btn-play1" class="px-3 py-1.5 rounded-md bg-[var(--primary)] text-[var(--primary-foreground)] font-semibold hover:opacity-90 transition cursor-pointer">Roll 1 game</button>
+        <button id="btn-sim" class="px-3 py-1.5 rounded-md bg-[var(--card)] border border-[var(--primary)] text-[var(--foreground)] font-medium hover:opacity-90 transition cursor-pointer">Re-run 5,000 MC</button>
+      </div>
+    </div>
+
+    <!-- Match Conditions -->
+    <div class="bg-[var(--card)] border border-[var(--border)] rounded-xl p-4 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3 text-xs">
+      <label class="space-y-1 block">
+        <span class="text-[var(--muted-foreground)] font-medium">White Player</span>
+        <select id="sel-w" class="w-full rounded-md bg-[var(--background)] border border-[var(--border)] px-2.5 py-1.5 text-[var(--foreground)]"></select>
+      </label>
+      <label class="space-y-1 block">
+        <span class="text-[var(--muted-foreground)] font-medium">Black Player</span>
+        <select id="sel-b" class="w-full rounded-md bg-[var(--background)] border border-[var(--border)] px-2.5 py-1.5 text-[var(--foreground)]"></select>
+      </label>
+      <label class="space-y-1 block">
+        <span class="text-[var(--muted-foreground)] font-medium">Time Control</span>
+        <select id="sel-tc" class="w-full rounded-md bg-[var(--background)] border border-[var(--border)] px-2.5 py-1.5 text-[var(--foreground)]">
+          <option value="blitz" selected>Blitz</option>
+          <option value="bullet">Bullet</option>
+          <option value="rapid">Rapid</option>
+        </select>
+      </label>
+      <label class="space-y-1 block">
+        <span class="text-[var(--muted-foreground)] font-medium flex justify-between">
+          <span>White streak</span>
+          <span id="lbl-ws" class="font-mono text-[var(--foreground)]">0</span>
+        </span>
+        <input id="rng-ws" type="range" min="-3" max="5" step="1" value="0" class="w-full accent-[var(--chart-2)] mt-2" />
+      </label>
+      <label class="space-y-1 block">
+        <span class="text-[var(--muted-foreground)] font-medium flex justify-between">
+          <span>Black streak</span>
+          <span id="lbl-bs" class="font-mono text-[var(--foreground)]">0</span>
+        </span>
+        <input id="rng-bs" type="range" min="-3" max="5" step="1" value="0" class="w-full accent-[var(--chart-3)] mt-2" />
+      </label>
+    </div>
+
+    <!-- Rolled Game Banner (when user clicks Roll 1 game) -->
+    <div id="roll-banner" class="hidden bg-[var(--card)] border border-[var(--primary)] rounded-xl px-4 py-2.5 text-xs flex flex-wrap items-center justify-between gap-2"></div>
+
+    <!-- Overall Outcome Winner Panel -->
+    <div class="bg-[var(--card)] border border-[var(--border)] rounded-xl p-4 space-y-3">
+      <div class="grid grid-cols-1 lg:grid-cols-3 gap-4 items-center">
+        <div class="space-y-1">
+          <div class="text-xs text-[var(--muted-foreground)]">Predicted Favorite (5,000 simulated games)</div>
+          <div id="winner-headline" class="text-lg font-semibold tracking-tight">—</div>
+          <div id="elo-line" class="text-xs font-mono text-[var(--muted-foreground)]">—</div>
+        </div>
+        <div class="lg:col-span-2 space-y-2">
+          <div class="flex flex-wrap items-center justify-between gap-2 text-xs font-mono">
+            <span id="wdl-w" style="color:var(--chart-2);" class="font-bold">White —</span>
+            <span id="wdl-d" class="text-[var(--muted-foreground)]">Draw —</span>
+            <span id="wdl-b" style="color:var(--chart-3);" class="font-bold">Black —</span>
+          </div>
+          <div id="wdl-bar" class="h-4 w-full rounded-full overflow-hidden flex bg-[var(--background)] border border-[var(--border)]"></div>
+          <div class="flex flex-wrap items-center justify-between gap-2 text-xs text-[var(--muted-foreground)]">
+            <span id="h2h-line">—</span>
+            <span class="font-mono">Held-out: M1 51.4% · R1 49.9% · W/D/L 0.657 LL (vs 0.661 Elo-only)</span>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- SVG Decision Tree Visualization -->
+    <div class="bg-[var(--card)] border border-[var(--border)] rounded-xl p-4 space-y-2.5 min-w-0">
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <div>
+          <h2 class="text-sm font-semibold">Decision Tree — Top 3 White M1 × Top 2 Black Replies × Top 2 White M2</h2>
+          <p class="text-xs text-[var(--muted-foreground)]">Ribbon width = simulated game share. Each terminal card shows path % and White's win % down that exact line.</p>
+        </div>
+        <div class="flex flex-wrap items-center gap-3 text-xs text-[var(--muted-foreground)]">
+          <span class="inline-flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-sm" style="background:var(--chart-2)"></span>White favors</span>
+          <span class="inline-flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-sm" style="background:var(--chart-1)"></span>Close</span>
+          <span class="inline-flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-sm" style="background:var(--chart-3)"></span>Black favors</span>
+        </div>
+      </div>
+      <div class="w-full overflow-x-auto">
+        <svg id="tree-svg" viewBox="0 0 900 390" class="w-full min-w-[680px] h-auto block"></svg>
+      </div>
+    </div>
+
+    <!-- Interactive 3-Column Full Branch Explorer -->
+    <div class="grid grid-cols-1 md:grid-cols-3 gap-4 items-start">
+      <div class="bg-[var(--card)] border border-[var(--border)] rounded-xl p-3.5 space-y-2.5">
+        <div class="flex items-center justify-between border-b border-[var(--border)] pb-2">
+          <h3 id="col1-h" class="text-xs font-semibold uppercase tracking-wide text-[var(--muted-foreground)]">Ply 1 · White M1</h3>
+          <span class="text-xs font-mono text-[var(--muted-foreground)]">all 7 bins</span>
+        </div>
+        <div id="col1" class="space-y-2"></div>
+      </div>
+
+      <div class="bg-[var(--card)] border border-[var(--border)] rounded-xl p-3.5 space-y-2.5">
+        <div class="flex items-center justify-between border-b border-[var(--border)] pb-2">
+          <h3 id="col2-h" class="text-xs font-semibold uppercase tracking-wide text-[var(--muted-foreground)]">Ply 2 · Black Reply</h3>
+          <span id="col2-sub" class="text-xs font-mono text-[var(--muted-foreground)]"></span>
+        </div>
+        <div id="col2" class="space-y-2"></div>
+      </div>
+
+      <div class="bg-[var(--card)] border border-[var(--border)] rounded-xl p-3.5 space-y-2.5">
+        <div class="flex items-center justify-between border-b border-[var(--border)] pb-2">
+          <h3 id="col3-h" class="text-xs font-semibold uppercase tracking-wide text-[var(--muted-foreground)]">Ply 3 · White M2</h3>
+          <span id="col3-sub" class="text-xs font-mono text-[var(--muted-foreground)]"></span>
+        </div>
+        <div id="col3" class="space-y-2"></div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    (() => {
+      // Exact fitted weights from .local/chess/match_sim_data.json (19,899 real Chess.com games)
+      const DATA = {"players":[{"u":"hikaru","name":"Hikaru Nakamura","rank":2,"games":3978,"elo":{"blitz":3432,"bullet":3391,"rapid":2838},"black_adj":-0.026},{"u":"denlaz","name":"Denis Lazavik","rank":3,"games":758,"elo":{"blitz":3277,"bullet":3204,"rapid":2791},"black_adj":-0.0331},{"u":"firouzja2003","name":"Alireza Firouzja","rank":4,"games":739,"elo":{"blitz":3322,"bullet":3358,"rapid":2829},"black_adj":-0.0113},{"u":"hansontwitch","name":"Hans Niemann","rank":5,"games":256,"elo":{"blitz":3264,"bullet":3113,"rapid":2712},"black_adj":-0.0069},{"u":"gurelediz","name":"Ediz G\u00fcrel","rank":6,"games":1188,"elo":{"blitz":3302,"bullet":3334,"rapid":3321},"black_adj":-0.0192},{"u":"gmbrewchess","name":"Brewington Hardaway","rank":7,"games":1118,"elo":{"blitz":3201,"bullet":3423,"rapid":3245},"black_adj":-0.0064},{"u":"vi_pranav","name":"Pranav V","rank":8,"games":1151,"elo":{"blitz":3240,"bullet":3181,"rapid":2605},"black_adj":-0.0157},{"u":"polish_fighter3000","name":"Jan-Krzysztof Duda","rank":9,"games":701,"elo":{"blitz":3301,"bullet":3154,"rapid":2852},"black_adj":-0.0381},{"u":"konavets","name":"Sam Sevian","rank":10,"games":857,"elo":{"blitz":3221,"bullet":3237,"rapid":3227},"black_adj":-0.0114},{"u":"grischuk","name":"Alexander Grischuk","rank":11,"games":510,"elo":{"blitz":3214,"bullet":3088,"rapid":2708},"black_adj":-0.0153},{"u":"lyonbeast","name":"Maxime Vachier-Lagrave","rank":12,"games":575,"elo":{"blitz":3269,"bullet":3240,"rapid":2816},"black_adj":-0.0205},{"u":"javokhir_sindarov05","name":"Javokhir Sindarov","rank":13,"games":289,"elo":{"blitz":3231,"bullet":3175,"rapid":2647},"black_adj":0.0183},{"u":"magnuscarlsen","name":"Magnus Carlsen","rank":14,"games":2671,"elo":{"blitz":3336,"bullet":3231,"rapid":2931},"black_adj":-0.0125},{"u":"chesswarrior7197","name":"Nodirbek Abdusattorov","rank":15,"games":279,"elo":{"blitz":3254,"bullet":3127,"rapid":2803},"black_adj":0.0036},{"u":"rpragchess","name":"Praggnanandhaa Rameshbabu","rank":16,"games":220,"elo":{"blitz":3279,"bullet":3250,"rapid":3270},"black_adj":-0.011},{"u":"philippians46","name":"Andy Woodward","rank":17,"games":1179,"elo":{"blitz":3213,"bullet":3403,"rapid":3345},"black_adj":-0.0081},{"u":"faustinooro","name":"Faustino Oro","rank":18,"games":1133,"elo":{"blitz":3245,"bullet":3264,"rapid":3254},"black_adj":-0.0289},{"u":"mishanick","name":"Aleksei Sarana","rank":19,"games":1165,"elo":{"blitz":3241,"rapid":2726,"bullet":3239},"black_adj":-0.0157},{"u":"sina-movahed","name":"Sina Movahed","rank":20,"games":1132,"elo":{"blitz":3290,"bullet":3238,"rapid":3281},"black_adj":-0.0084}],"m1_moves":["e4","d4","Nf3","c4","b3","g3","Other"],"r1_moves":["Nf6","c5","g6","e5","d5","c6","Other"],"eval":{"m1":{"train":7481,"test":2505,"ll":1.1893,"acc":0.5142},"r1":{"train":7428,"test":2485,"ll":1.3133,"acc":0.499},"wdl_elo_only":{"ll":0.6609,"acc":0.7373},"wdl_full":{"ll":0.6568,"acc":0.7357},"total_games":19899,"h2h_games":1349},"W_m1":[[2.6416,1.9185,-0.2255,0.1991,-1.0594,-2.5967,-0.8776],[0.3326,-0.2399,-1.7941,0.6752,1.6703,-0.4836,-0.1605],[-1.2498,0.9837,1.5382,0.5666,-0.8709,-0.2155,-0.7523],[0.7926,0.4288,-1.0284,-0.9226,0.1044,-0.2266,0.8518],[0.3225,-0.6131,0.1226,0.9526,-0.2831,-0.0876,-0.4139],[-0.6053,0.0052,-1.2807,0.4199,2.1651,-0.2905,-0.4137],[-0.4105,-0.0307,0.7565,-1.6203,-0.4831,1.3487,0.4395],[-0.2897,-0.1612,1.9721,-0.7922,-0.3184,0.0747,-0.4853],[-0.4261,0.3324,0.2623,-0.5326,0.4712,-0.2859,0.1786],[0.6262,0.5278,-0.3606,0.0821,-0.7966,-0.2646,0.1858],[2.3532,-1.1346,-0.308,-0.3994,-0.2629,-0.0375,-0.2109],[0.2085,-0.2296,0.1392,0.4008,-0.284,0.2053,-0.4403],[0.1302,-1.504,1.8649,-0.3734,0.3397,-0.1511,-0.3063],[-0.5925,-0.0982,-0.3112,0.3352,-0.8046,1.0313,0.44],[0.2149,-0.6028,-0.1729,-0.2873,-0.1677,-0.1108,1.1266],[-0.4925,-0.7844,0.7549,-0.341,0.3913,0.1352,0.3365],[-0.9904,-0.4121,-2.111,1.3524,1.2941,-0.0443,0.9112],[0.7723,-0.3686,1.3011,0.2156,-0.8556,-0.3371,-0.7275],[-1.0987,2.1656,-0.7937,1.084,-0.6501,-0.1377,-0.5695],[0.4434,1.7661,-0.5514,-0.8094,-0.6704,-0.1772,-0.001],[-0.1894,-0.0671,1.2358,-0.6997,-0.6335,0.9213,-0.5674],[0.1074,0.5258,-0.1425,0.006,-0.1315,-0.1408,-0.2244],[-0.0872,0.0486,0.055,0.032,0.3969,-0.2218,-0.2235],[-0.195,-0.0867,-0.0561,-0.1024,0.2873,-0.0061,0.159]],"W_r1":[[1.0969,0.1063,-1.0407,0.3737,0.6469,-1.4672,0.2841],[-0.8506,0.1909,1.8144,-0.5003,0.6006,-0.6315,-0.6234],[0.6288,0.252,-1.0208,-0.0249,0.3046,0.8736,-1.0134],[-0.836,-0.1792,0.6459,-0.8211,-0.0718,1.4424,-0.1802],[0.2111,-0.4405,-0.3584,0.4324,0.2027,0.7328,-0.7801],[-0.4174,0.3737,-0.7183,-0.0396,-0.9952,0.9735,0.8234],[-1.1946,-0.2525,0.732,0.8442,0.0379,-0.2971,0.1301],[-0.4911,-0.232,-0.53,0.8903,0.2193,0.0684,0.075],[-0.4617,0.0616,0.0786,0.1762,0.2866,-0.495,0.3536],[0.4401,-0.1332,-0.7936,0.904,0.5163,-0.7284,-0.2052],[1.2913,1.3065,0.8439,-1.4075,-0.6306,-0.7348,-0.6687],[0.3122,0.1804,-0.1717,-0.5574,-0.5115,0.1974,0.5507],[1.1183,0.2486,-0.6409,0.2318,-0.7983,-0.5589,0.3994],[-0.6029,0.0886,0.8005,-0.7839,0.0865,-0.3251,0.7362],[0.0126,-0.5912,-0.5477,0.0533,0.6143,0.1347,0.3239],[-0.6703,-1.2472,1.0028,-0.4722,-0.2443,0.983,0.6482],[-1.196,-0.7071,1.6023,-0.5204,0.1937,-0.472,1.0995],[0.6593,-0.5854,-1.4167,0.4155,-0.026,1.1979,-0.2445],[0.3748,0.8011,-0.3338,0.2176,0.679,-1.2747,-0.464],[1.6766,0.8656,-0.9923,0.9644,-0.4609,-1.0944,-0.959],[-2.2149,1.4106,-0.2846,1.1396,-1.2001,1.5212,-0.3718],[1.7542,0.1039,0.1645,-2.5735,0.5894,-0.2825,0.2439],[1.0799,-0.019,0.3785,-1.7157,0.9462,-0.7059,0.0359],[-0.2681,-0.3576,0.6099,0.6525,-1.5163,0.1778,0.7018],[-0.0083,-0.4208,-0.4156,1.4736,0.0476,-0.1568,-0.5198],[-0.2309,-0.492,-0.0857,0.4584,0.7189,-0.0764,-0.2922],[-0.1075,-0.2242,-0.3711,0.5676,0.4171,-0.4856,0.2036],[-0.1981,-0.6588,0.9415,-0.5496,0.1469,0.2675,0.0506],[0.2103,-0.1613,-0.4496,0.7106,0.3593,-0.0434,-0.6258],[0.0039,-0.0371,0.1488,0.0031,-0.1696,0.1281,-0.0771],[-0.156,0.1012,0.2827,-0.2077,-0.0711,0.0094,0.0415]],"W_wdl":[[0.2945,-0.6762,0.3817],[-0.2102,0.1688,0.0415],[0.0231,0.2815,-0.3046],[0.0728,-0.0567,-0.0161],[-0.0472,0.0857,-0.0384],[-0.1256,0.1527,-0.0271],[-0.0591,0.0388,0.0203],[0.0925,-0.1266,0.0341],[-0.0085,0.0869,-0.0784],[-0.0118,-0.1126,0.1244],[-0.1109,0.4337,-0.3228],[-0.0598,0.1007,-0.0409],[0.0975,-0.1391,0.0416],[-0.0508,-0.0571,0.1079],[0.0834,-0.0528,-0.0305],[0.1332,-0.1135,-0.0197],[0.0362,-0.0145,-0.0217],[0.059,-0.1433,0.0844],[0.0471,-0.2831,0.236],[0.0398,-0.2507,0.2109],[0.1651,-0.2713,0.1062],[-0.4335,0.695,-0.2615],[-0.0186,0.0491,-0.0305],[0.8729,-0.2624,-0.6105],[0.025,0.1281,-0.1531],[0.04,0.1353,-0.1752],[-0.0337,0.0186,0.0152],[-0.0612,0.1326,-0.0715],[0.1913,-0.2579,0.0665],[-0.1382,0.0393,0.0989],[-0.0226,-0.1972,0.2198],[0.0132,0.0542,-0.0673],[0.0747,-0.0701,-0.0047],[0.0339,-0.1688,0.1349],[-0.0289,0.0376,-0.0087],[-0.0084,-0.002,0.0103],[-0.0569,0.0736,-0.0167],[-0.027,0.0742,-0.0472]],"m2_map":{"hikaru":{"b3|Nf6":[["Bb2",102]],"e4|c6":[["Nc3",87],["Nf3",46],["d3",5],["Bc4",2]],"b3|c5":[["Bb2",27]],"b3|e5":[["Bb2",102]],"Nf3|d5":[["e3",12],["g3",2],["b3",2]],"e4|c5":[["Nc3",157],["Nf3",121],["c3",4],["d3",1]],"b3|g6":[["Bb2",12]],"b3|d5":[["Bb2",112],["Nf3",1]],"b3|Other":[["Bb2",54],["e4",1]],"Other|g6":[["e4",2],["Nd2",1]],"d4|g6":[["Nf3",8],["e4",2],["e3",1]],"e4|e5":[["Nc3",133],["Bc4",54],["Nf3",41],["d3",1]],"e4|Other":[["Nc3",139],["d4",28],["Qe2",23],["d3",20]],"e4|g6":[["Nc3",22],["d4",10],["d3",1],["Bc4",1]],"e4|d5":[["Nc3",46],["exd5",14]],"Other|e5":[["c4",3],["Nf3",1]],"Other|Nf6":[["c4",5]],"e4|Nf6":[["Nc3",45],["d3",4]],"d4|Nf6":[["Nf3",116],["Bg5",25],["c4",10],["Bf4",7]],"d4|d5":[["Nf3",70],["c4",12],["Bf4",11],["Bg5",4]],"d4|Other":[["Nf3",43],["e4",5],["Bf4",2],["c4",1]],"c4|c6":[["Nf3",3],["Nc3",2],["d4",1]],"g3|d5":[["Bg2",4],["Nf3",1]],"Other|d5":[["Nf3",5],["c4",3],["b3",1]],"d4|c5":[["Nf3",16],["dxc5",1]],"Nf3|Nf6":[["c4",10],["b3",8],["g3",2]],"c4|Other":[["Nf3",47],["Nc3",9],["d4",3],["g3",2]],"c4|Nf6":[["Nc3",24],["Nf3",1]],"c4|e5":[["Nc3",34]],"c4|g6":[["Nc3",3],["d4",1],["g3",1]],"d4|c6":[["Nf3",3]],"Other|c5":[["Nf3",1],["e4",1],["Nc3",1]],"c4|c5":[["g3",6],["Nc3",2],["e3",2],["b3",2]],"d4|e5":[["Nf3",2],["dxe5",1]],"Other|Other":[["b3",1],["b5",1],["c3",1]]},"denlaz":{"d4|d5":[["c4",63],["Nf3",12]],"d4|Other":[["Nf3",11],["c4",9],["Bg5",1]],"d4|Nf6":[["c4",91],["Nf3",14],["g3",1]],"e4|e5":[["Nf3",31]],"d4|g6":[["c4",7]],"c4|Other":[["Nc3",9],["g3",7],["Nf3",2]],"e4|Other":[["d4",16],["Nf3",1]],"Nf3|Nf6":[["g3",23],["b3",5],["c4",1]],"c4|Nf6":[["Nc3",6]],"Nf3|d5":[["g3",19],["b3",2],["e3",1]],"c4|e5":[["Nc3",5]],"e4|c6":[["d4",10],["Nc3",1],["Nf3",1]],"e4|c5":[["Nf3",23],["c3",3]]},"firouzja2003":{"d4|g6":[["c4",2],["e4",1]],"e4|e5":[["Nf3",66],["Nc3",9],["d4",2],["f4",2]],"d4|Nf6":[["c4",37],["Nf3",8],["Bf4",3],["c3",2]],"e4|c5":[["Nf3",54],["Nc3",8],["c3",3],["d4",2]],"e4|Nf6":[["e5",4],["Nc3",4],["d4",1],["d3",1]],"e4|c6":[["d4",18],["Nc3",5],["Nf3",3]],"d4|Other":[["c4",5],["e4",2]],"e4|Other":[["d4",28],["Nc3",9],["d3",6],["Nf3",3]],"d4|d5":[["c4",25],["Nf3",7],["Bf4",2],["Nc3",1]],"e4|d5":[["exd5",8],["Nc3",2]],"e4|g6":[["Nc3",2],["d4",2],["d3",1]],"Other|Nf6":[["d4",4]],"d4|c5":[["d5",4],["c4",2],["Nf3",1],["e3",1]],"Nf3|c5":[["b3",3]],"Nf3|Nf6":[["b3",3],["g3",2]]},"hansontwitch":{"e4|e5":[["Nf3",33]],"e4|c5":[["Nf3",34]],"e4|c6":[["Nf3",5],["d4",4]],"e4|d5":[["exd5",4]],"d4|d5":[["Nc3",4],["Bf4",1]],"c4|e5":[["g3",4]],"c4|Nf6":[["g3",3],["Nc3",2],["Nf3",2]],"d4|Nf6":[["c4",4],["Nc3",4]],"Nf3|Nf6":[["g3",2],["e3",1],["d4",1]],"e4|Other":[["d4",9],["Nf3",1]],"d4|Other":[["e4",2],["d5",1],["Nc3",1]],"e4|g6":[["d4",3]]},"gurelediz":{"e4|Other":[["Nc3",11],["d4",7],["Qe2",5]],"e4|e5":[["Nc3",28],["Nf3",21],["f4",1],["d4",1]],"Nf3|g6":[["b3",1],["g3",1],["d4",1]],"b3|d5":[["Bb2",44],["e3",7]],"e4|c5":[["Nf3",27],["Nc3",21],["g3",4],["c3",1]],"d4|d5":[["Nf3",49],["c4",3],["Bg5",2],["Nc3",1]],"e4|Nf6":[["Nc3",9],["e5",3]],"b3|g6":[["Bb2",14]],"b3|e5":[["Bb2",19],["e3",1]],"b3|Nf6":[["Bb2",22]],"b3|Other":[["Bb2",15]],"d4|Nf6":[["Nf3",95],["Bg5",20],["c4",10],["Nc3",4]],"c4|Nf6":[["Nf3",11],["Nc3",2],["g3",2]],"b3|c5":[["Bb2",5]],"e4|c6":[["Nc3",12],["Nf3",5],["d4",1]],"b3|c6":[["Bb2",6]],"e4|g6":[["d4",7],["Nc3",3]],"Nf3|Nf6":[["g3",4],["d4",1],["e4",1]],"d4|g6":[["Nf3",4],["h4",2]],"Nf3|Other":[["b3",2],["g3",1],["d3",1]],"c4|g6":[["Nf3",2],["g3",1],["Nc3",1]],"c4|Other":[["Nc3",5],["Nf3",4],["b3",3],["d4",1]],"e4|d5":[["exd5",4],["Nc3",3]],"c4|e5":[["g3",2],["Nf3",2],["Nc3",1],["b3",1]],"d4|Other":[["Nf3",20],["Nc3",3],["e4",3]],"Nf3|d5":[["g3",2],["d4",1]]},"gmbrewchess":{"d4|d5":[["Nf3",21],["c4",16],["c3",2]],"e4|c5":[["Nf3",85],["Nc3",11],["c3",2],["f4",2]],"d4|Nf6":[["c4",87],["Nf3",15],["Bg5",5],["c3",3]],"Nf3|d5":[["e3",13],["g3",3],["d4",2]],"Nf3|Nf6":[["d4",9],["c4",9],["b3",2],["g3",2]],"e4|e5":[["Nf3",59],["Bc4",2],["Nc3",1],["Ne2",1]],"e4|d5":[["exd5",7],["Nc3",3]],"d4|Other":[["e4",3],["c4",3],["Bg5",2],["c3",1]],"e4|Other":[["d4",29],["Qe2",8],["Nf3",3],["Nc3",2]],"e4|g6":[["d4",9]],"e4|c6":[["d4",23],["Nf3",3],["Nc3",2],["d3",1]],"Other|d5":[["Nf3",4]],"e4|Nf6":[["e5",10],["Nc3",3]],"Nf3|c5":[["e4",3]],"b3|Nf6":[["Bb2",3],["d3",1]],"Nf3|c6":[["e4",2],["d4",2],["d3",1],["c4",1]],"d4|c5":[["dxc5",1],["Nf3",1],["d5",1],["c3",1]],"Nf3|Other":[["d4",3],["c4",3],["Nxg5",1],["e4",1]],"g3|Nf6":[["Bg2",4]],"d4|g6":[["e4",4],["Nf3",2],["c4",2],["e3",1]],"Nf3|g6":[["d4",3],["g3",2],["c4",2]],"g3|d5":[["Bg2",6]],"Other|Nf6":[["d4",4],["Nf3",1],["Be2",1],["c4",1]],"Other|g6":[["Nf3",2],["e4",1],["d4",1]],"Other|e5":[["Nc3",1],["d3",1],["c4",1],["Nf3",1]]},"vi_pranav":{"Nf3|c6":[["d4",6],["c4",1],["g3",1]],"e4|Other":[["d4",22],["d3",2],["Nf3",1]],"d4|Nf6":[["Nf3",51],["Nc3",15],["c4",2],["Bg5",1]],"e4|c5":[["Nf3",79],["Nc3",16],["c3",2]],"e4|c6":[["d4",13],["Nf3",3],["Nc3",1]],"Nf3|d5":[["d4",35],["g3",34],["b3",4],["c4",1]],"Nf3|Nf6":[["d4",58],["g3",22],["b3",3],["c4",1]],"Nf3|c5":[["d4",10],["g3",8],["e4",5],["b3",3]],"e4|e5":[["Nf3",38],["Nc3",3]],"d4|d5":[["Nf3",23],["Nc3",6],["c4",1]],"Nf3|g6":[["d4",13],["g3",1]],"Nf3|Other":[["d4",24],["g3",6],["c4",1]],"Nf3|e5":[["d4",3],["Nxe5",1]],"c4|Other":[["d4",1],["g3",1],["Nf3",1]],"b3|e5":[["Bb2",4]],"d4|Other":[["Nf3",8],["Nc3",3],["e4",2]],"b3|d5":[["Bb2",3]],"e4|d5":[["exd5",5]],"d4|g6":[["e4",2],["Nf3",1]],"d4|c5":[["Nf3",2],["d5",1]]},"polish_fighter3000":{"Nf3|Nf6":[["g3",7],["c4",3],["b3",2],["e3",1]],"e4|e5":[["Nf3",52],["f4",2],["Bc4",1]],"d4|Nf6":[["c4",46],["Nf3",43],["Nc3",3],["Bg5",1]],"d4|g6":[["e4",5],["Nf3",4],["c4",2],["Bf4",1]],"b3|d5":[["Bb2",7]],"e4|d5":[["exd5",3],["Nc3",2]],"Other|Other":[["g4",1],["h3",1],["a3",1]],"b3|e5":[["Bb2",5]],"d4|d5":[["c4",23],["Nf3",17],["Bf4",3],["Nc3",1]],"e4|Other":[["d4",15],["Nf3",2]],"e4|c5":[["Nf3",36],["g3",1],["Nc3",1],["b4",1]],"c4|Other":[["Nc3",3],["Nf3",1]],"Nf3|d5":[["g3",2],["e3",1],["c4",1]],"d4|Other":[["Nf3",7],["c4",6],["Bg5",1],["e4",1]],"b3|Nf6":[["Bb2",5]],"e4|c6":[["d4",4],["Nf3",3]],"e4|Nf6":[["e5",4]],"Other|e5":[["e3",2],["Bb2",1]],"e4|g6":[["d4",4],["Nf3",1]]},"konavets":{"d4|Other":[["Nf3",14],["e4",2],["c4",1],["g4",1]],"e4|e5":[["Nf3",47],["Nc3",17],["f4",1]],"e4|Other":[["Nc3",16],["d4",15],["Qe2",5],["Nf3",2]],"d4|Nf6":[["Nf3",58],["c4",7],["Bg5",3],["Nc3",1]],"e4|c6":[["Nc3",21],["d4",16],["Nf3",4]],"e4|c5":[["Nf3",53],["Nc3",18]],"c4|Nf6":[["Nc3",4],["g3",1]],"c4|e5":[["g3",3]],"d4|d5":[["Nf3",33],["c4",7]],"e4|Nf6":[["e5",7],["Nc3",5],["Nf3",1],["d3",1]],"d4|c6":[["Nf3",3]],"d4|c5":[["Nf3",4]],"e4|g6":[["d4",5],["Nc3",3],["Nf3",3],["h4",2]],"d4|e5":[["Nf3",3],["dxe5",2]],"d4|g6":[["Nf3",6],["e4",1]],"e4|d5":[["exd5",5],["Nc3",3]],"Nf3|Nf6":[["b3",3]],"Nf3|d5":[["g3",3],["c4",3]],"c4|Other":[["g3",3]]},"grischuk":{"e4|c5":[["Nf3",88]],"e4|e5":[["Nf3",88]],"e4|c6":[["d4",19],["c3",1]],"e4|Other":[["Nf3",30],["d4",17]],"e4|g6":[["d4",4]],"e4|Nf6":[["e5",4]],"e4|d5":[["exd5",8]]},"lyonbeast":{"c4|c5":[["Nf3",3],["Nc3",1]],"c4|Other":[["Nf3",3],["g3",2]],"e4|Other":[["d4",17],["Nf3",5],["Nc3",1],["b3",1]],"e4|c5":[["Nf3",45],["Nc3",8],["c3",2],["f4",1]],"e4|e5":[["Nf3",61],["Nc3",4],["f4",1]],"c4|e5":[["g3",2],["Nf3",1]],"c4|Nf6":[["Nf3",3],["g3",2]],"Nf3|Other":[["c4",3],["g3",2],["e4",1]],"d4|c5":[["d5",6],["Nf3",1],["e3",1],["dxc5",1]],"d4|Other":[["c4",2],["Nc3",2],["Nf3",1]],"d4|d5":[["c4",7],["Nc3",4],["Nf3",3],["Bf4",1]],"d4|Nf6":[["c4",11],["Nf3",8],["Nc3",6],["Bg5",3]],"Nf3|Nf6":[["c4",3],["d4",2],["g3",1]],"e4|Nf6":[["e5",8],["Nc3",2],["Nf3",1]],"e4|c6":[["d4",9],["Nf3",3],["Nc3",2]],"e4|d5":[["exd5",5],["Nc3",1]],"Nf3|d5":[["c4",3],["d4",1],["c3",1],["g3",1]],"d4|e5":[["dxe5",4]]},"javokhir_sindarov05":{"e4|e5":[["Nf3",19]],"e4|d5":[["exd5",6],["d3",1],["e5",1]],"e4|Other":[["d4",8],["Qe2",2],["Nf3",1]],"Nf3|Other":[["c4",6],["g3",3],["e4",2],["d4",1]],"Nf3|Nf6":[["c4",18],["g3",9],["b3",3],["d4",2]],"Nf3|e5":[["Nxe5",2],["c4",1]],"e4|c5":[["Nf3",11],["Nc3",4]],"Nf3|d5":[["g3",8],["c4",6]],"e4|c6":[["Nf3",3]],"Nf3|g6":[["c4",6],["g3",2],["d4",2]]},"magnuscarlsen":{"d4|Nf6":[["c4",261],["Nc3",58],["Bf4",18],["c3",10]],"e4|Other":[["d4",38],["Nc3",8],["f4",7],["d3",3]],"c4|Other":[["g3",26],["Nc3",9],["e4",5],["d4",2]],"e4|c6":[["d4",16],["Nf3",14],["Nc3",4],["d3",3]],"c4|Nf6":[["Nc3",19],["g3",18],["Nf3",2]],"c4|e5":[["g3",17],["Nc3",3],["e3",1],["Nf3",1]],"Other|d5":[["d4",7],["Nf3",6],["e3",1],["f4",1]],"e4|e5":[["Nf3",83],["Nc3",35],["f4",29],["Bc4",8]],"e4|c5":[["Nf3",133],["Nc3",38],["c3",12],["h3",10]],"Nf3|d5":[["g3",19],["c4",6],["b3",1],["d3",1]],"e4|Nf6":[["e5",12],["Nc3",3]],"Other|e5":[["c4",4],["d4",3],["e4",3],["a3",1]],"d4|d5":[["c4",78],["Nc3",16],["Bf4",7],["c3",7]],"b3|d5":[["Bb2",10],["Nf3",3]],"c4|c5":[["g3",6],["Nc3",1]],"Nf3|Nf6":[["g3",16],["c4",4],["d4",3]],"c4|c6":[["e4",4],["d4",2],["Nf3",2],["Qa4",1]],"Other|c5":[["e4",1],["Nf3",1],["d4",1]],"g3|d5":[["Bg2",6],["Nf3",2]],"Other|Other":[["b3",2],["e4",1],["f4",1],["d3",1]],"d4|Other":[["e4",13],["c4",12],["Nc3",5],["c3",3]],"d4|g6":[["e4",6],["c4",3],["Nc3",2]],"c4|g6":[["Nc3",3],["d4",3],["e4",2],["g3",1]],"Nf3|g6":[["g3",3],["c4",3],["d4",1]],"b3|e5":[["Bb2",4]],"g3|Nf6":[["Bg2",6]],"d4|c6":[["Nc3",3],["c4",3],["Nf3",1],["c3",1]],"Nf3|c5":[["g3",3],["b3",2],["e3",1],["e4",1]],"g3|c5":[["Bg2",3]],"g3|Other":[["Bg2",3],["Nf3",1]],"Other|Nf6":[["d4",4],["g4",1],["c4",1],["e4",1]],"e4|d5":[["exd5",6],["Nc3",2]],"Nf3|Other":[["g3",3],["e4",2]],"Nf3|c6":[["g3",3],["c4",1]],"d4|e5":[["dxe5",1],["c4",1],["Nc3",1]],"Other|g6":[["e4",1],["Na3",1],["d4",1]]},"chesswarrior7197":{"d4|Nf6":[["c4",14],["Nc3",4]],"e4|e5":[["Nf3",47]],"e4|c6":[["d4",10],["Nf3",3]],"e4|c5":[["Nf3",23]],"d4|d5":[["Nf3",2],["c4",1]],"Other|e5":[["a5",1],["e4",1],["b3",1]],"e4|Other":[["Nf3",3],["d4",2]],"e4|g6":[["d4",6],["Nf3",1]],"e4|Nf6":[["e5",2],["Nc3",1]],"d4|c6":[["c4",2],["e4",1]]},"rpragchess":{"e4|Other":[["Nc3",5],["Nf3",1],["d4",1]],"e4|e5":[["Nf3",19],["Nc3",4]],"d4|d5":[["Nf3",7]],"Nf3|Nf6":[["g3",10],["b3",3],["c4",2]],"e4|c5":[["Nc3",10],["Nf3",4],["Be2",1]],"Nf3|d5":[["g3",3],["e3",1]],"d4|Nf6":[["Nf3",8],["c4",3]],"e4|Nf6":[["Nc3",4],["d3",2],["e5",1]]},"philippians46":{"c4|g6":[["g3",14],["d3",1],["e3",1],["Nc3",1]],"c4|c5":[["g3",10],["e3",1]],"c4|Other":[["g3",56],["e3",2],["Qc2",1],["cxb5",1]],"d4|d5":[["c3",11],["Nf3",7],["c4",2]],"b3|c5":[["Bb2",8]],"e4|Other":[["d4",8],["Nc3",5],["Qe2",3],["Nf3",2]],"e4|c5":[["Nf3",37],["Bc4",2],["d4",2],["d3",1]],"Other|e5":[["c3",2],["fxe5",1],["d3",1],["a3",1]],"b3|Nf6":[["Bb2",21]],"e4|d5":[["exd5",7],["Nc3",2],["d3",1],["e5",1]],"d4|Nf6":[["c3",22],["Nf3",11],["c4",4],["Nc3",3]],"d4|g6":[["c3",17],["c4",2],["Nf3",1]],"d4|c5":[["c3",26],["Nf3",5],["dxc5",2],["c4",1]],"Other|g6":[["d4",2],["c3",2],["Ra3",1]],"d4|Other":[["c3",23],["Nf3",8],["c4",2],["e4",1]],"c4|d5":[["g3",15],["e3",1],["cxd5",1],["f3",1]],"c4|e5":[["g3",6],["Nf3",1],["Nc3",1]],"e4|e5":[["Nf3",23],["Nc3",2],["d4",1]],"e4|g6":[["d4",7],["Nc3",5],["d3",1],["h4",1]],"Other|d5":[["d4",4],["c3",1],["a3",1],["h5",1]],"b3|d5":[["Bb2",18]],"b3|Other":[["Bb2",11]],"c4|Nf6":[["g3",34],["e3",2],["b3",1]],"e4|Nf6":[["e5",3],["d3",1]],"d4|c6":[["c3",5],["Nf3",2]],"Other|c5":[["d4",2],["Nf3",1],["Qf3",1]],"Other|Nf6":[["c3",2],["Nf3",1]],"Other|Other":[["Ra3",1],["c4",1],["g3",1],["d4",1]],"d4|e5":[["c3",10],["dxe5",6],["Nf3",2]],"g3|d5":[["Bg2",1],["a3",1],["c4",1]],"c4|c6":[["g3",8],["c5",1],["Qa4",1],["b3",1]],"b3|e5":[["Bb2",11]],"Other|c6":[["d4",1],["a5",1],["Na3",1],["Ra3",1]],"e4|c6":[["c3",5],["d4",2],["c4",1],["Nf3",1]]},"faustinooro":{"e4|d5":[["exd5",18],["Nc3",1]],"Nf3|Nf6":[["c4",10],["g3",6],["e3",4],["b3",4]],"e4|c5":[["Nf3",96],["Nc3",18],["c3",4]],"e4|e5":[["Nf3",78],["Nc3",24],["Bc4",1]],"Nf3|g6":[["d4",3],["c4",1],["e4",1],["b3",1]],"d4|Nf6":[["c4",9],["Nf3",8],["Bg5",5],["c3",1]],"e4|g6":[["d4",16],["Nc3",2]],"e4|Other":[["d4",40],["Nc3",14],["Nf3",3]],"d4|g6":[["e4",5],["Nf3",2]],"d4|d5":[["c4",12],["Nf3",4],["Bf4",1],["Bg5",1]],"e4|c6":[["d4",24],["Nf3",13],["Nc3",2],["d3",1]],"d4|Other":[["e4",2],["Nf3",2],["c4",1]],"Nf3|c5":[["e3",13],["c4",4],["g3",2],["e4",2]],"Nf3|c6":[["g3",2],["d4",1]],"Nf3|d5":[["e3",25],["g3",12],["d4",6],["b3",2]],"Nf3|e5":[["Nxe5",6]],"e4|Nf6":[["e5",8],["Nc3",4],["d3",2]],"Nf3|Other":[["d4",3],["b3",1],["e3",1]],"c4|Other":[["Nc3",3],["g3",2],["Nf3",1]],"c4|Nf6":[["g3",3],["Nc3",2]]},"mishanick":{"d4|Other":[["c4",35],["e4",10],["Nf3",5]],"e4|c5":[["Nf3",9]],"d4|Nf6":[["c4",290],["Nf3",3],["Bg5",1],["h4",1]],"d4|d5":[["c4",151],["Nf3",4]],"d4|g6":[["e4",17],["c4",11]],"c4|Nf6":[["d4",3],["Nc3",3]],"c4|Other":[["Nc3",5],["d4",1]],"c4|c6":[["d4",2],["Nc3",2],["e4",1]],"e4|Other":[["d4",2],["Nc3",1]],"e4|e5":[["Nf3",7],["Bc4",1]],"c4|g6":[["d4",2],["Nc3",1]],"c4|e5":[["Nc3",5]],"c4|c5":[["Nf3",3]]},"sina-movahed":{"d4|d5":[["c4",85],["Nf3",10],["Nc3",2],["c3",1]],"d4|Nf6":[["c4",176],["Nc3",13],["Nf3",1],["c3",1]],"e4|c5":[["Nc3",43],["Nf3",38]],"e4|e5":[["Nf3",46],["Nc3",15]],"e4|Other":[["d4",22],["Nc3",3],["a3",1],["Nf3",1]],"d4|Other":[["e4",9],["c4",8]],"e4|c6":[["Nf3",22],["d4",9],["Nc3",1]],"e4|d5":[["Nc3",6],["exd5",4],["e5",1],["d3",1]],"d4|c6":[["c4",4]],"d4|c5":[["d5",4],["Nc3",2]],"d4|g6":[["e4",5],["Nc3",1],["c4",1],["Nf3",1]],"e4|Nf6":[["Nc3",3],["Nf3",1]],"Nf3|d5":[["c4",1],["d4",1],["g3",1]],"e4|g6":[["d4",7]]}},"h2h":{"gurelediz|hikaru":{"a":"gurelediz","b":"hikaru","aw":24,"d":12,"bw":35,"n":71,"top":[["e4",37],["b3",16],["d4",15]]},"hikaru|sina-movahed":{"a":"hikaru","b":"sina-movahed","aw":22,"d":3,"bw":6,"n":31,"top":[["e4",19],["d4",9],["b3",1]]},"grischuk|hikaru":{"a":"grischuk","b":"hikaru","aw":2,"d":1,"bw":4,"n":7,"top":[["e4",3],["d4",2],["Nf3",1]]},"hikaru|vi_pranav":{"a":"hikaru","b":"vi_pranav","aw":14,"d":1,"bw":4,"n":19,"top":[["e4",10],["Nf3",6],["d4",3]]},"hikaru|mishanick":{"a":"hikaru","b":"mishanick","aw":5,"d":3,"bw":2,"n":10,"top":[["d4",8],["e4",1],["c4",1]]},"hikaru|magnuscarlsen":{"a":"hikaru","b":"magnuscarlsen","aw":9,"d":8,"bw":12,"n":29,"top":[["e4",14],["d4",10],["b3",2]]},"hansontwitch|hikaru":{"a":"hansontwitch","b":"hikaru","aw":0,"d":2,"bw":2,"n":4,"top":[["e4",4]]},"faustinooro|hikaru":{"a":"faustinooro","b":"hikaru","aw":12,"d":7,"bw":40,"n":59,"top":[["e4",47],["d4",5],["Nf3",4]]},"hikaru|rpragchess":{"a":"hikaru","b":"rpragchess","aw":0,"d":1,"bw":0,"n":1,"top":[["d4",1]]},"denlaz|hikaru":{"a":"denlaz","b":"hikaru","aw":2,"d":4,"bw":3,"n":9,"top":[["d4",5],["e4",2],["c4",2]]},"hikaru|konavets":{"a":"hikaru","b":"konavets","aw":6,"d":0,"bw":3,"n":9,"top":[["e4",4],["d4",4],["Nf3",1]]},"hikaru|polish_fighter3000":{"a":"hikaru","b":"polish_fighter3000","aw":0,"d":2,"bw":1,"n":3,"top":[["Nf3",2],["e4",1]]},"firouzja2003|hikaru":{"a":"firouzja2003","b":"hikaru","aw":2,"d":7,"bw":6,"n":15,"top":[["e4",13],["d4",2]]},"hikaru|philippians46":{"a":"hikaru","b":"philippians46","aw":6,"d":0,"bw":3,"n":9,"top":[["e4",6],["d4",2],["b3",1]]},"hikaru|lyonbeast":{"a":"hikaru","b":"lyonbeast","aw":4,"d":1,"bw":2,"n":7,"top":[["e4",4],["d4",2],["Nf3",1]]},"denlaz|mishanick":{"a":"denlaz","b":"mishanick","aw":4,"d":4,"bw":4,"n":12,"top":[["d4",9],["e4",2],["c4",1]]},"denlaz|faustinooro":{"a":"denlaz","b":"faustinooro","aw":1,"d":1,"bw":0,"n":2,"top":[["d4",2]]},"denlaz|polish_fighter3000":{"a":"denlaz","b":"polish_fighter3000","aw":4,"d":1,"bw":4,"n":9,"top":[["d4",7],["e4",2]]},"denlaz|sina-movahed":{"a":"denlaz","b":"sina-movahed","aw":4,"d":1,"bw":2,"n":7,"top":[["d4",3],["e4",3],["Nf3",1]]},"denlaz|magnuscarlsen":{"a":"denlaz","b":"magnuscarlsen","aw":11,"d":14,"bw":23,"n":48,"top":[["d4",19],["e4",18],["c4",8]]},"denlaz|grischuk":{"a":"denlaz","b":"grischuk","aw":2,"d":2,"bw":1,"n":5,"top":[["d4",4],["e4",1]]},"denlaz|vi_pranav":{"a":"denlaz","b":"vi_pranav","aw":1,"d":1,"bw":0,"n":2,"top":[["d4",1],["Nf3",1]]},"denlaz|hansontwitch":{"a":"denlaz","b":"hansontwitch","aw":0,"d":0,"bw":1,"n":1,"top":[["Nf3",1]]},"chesswarrior7197|denlaz":{"a":"chesswarrior7197","b":"denlaz","aw":0,"d":4,"bw":0,"n":4,"top":[["d4",3],["c4",1]]},"denlaz|philippians46":{"a":"denlaz","b":"philippians46","aw":1,"d":1,"bw":1,"n":3,"top":[["d4",3]]},"denlaz|lyonbeast":{"a":"denlaz","b":"lyonbeast","aw":0,"d":1,"bw":0,"n":1,"top":[["e4",1]]},"denlaz|konavets":{"a":"denlaz","b":"konavets","aw":2,"d":0,"bw":0,"n":2,"top":[["e4",2]]},"denlaz|rpragchess":{"a":"denlaz","b":"rpragchess","aw":11,"d":6,"bw":4,"n":21,"top":[["d4",12],["e4",6],["Nf3",2]]},"firouzja2003|gurelediz":{"a":"firouzja2003","b":"gurelediz","aw":23,"d":6,"bw":11,"n":40,"top":[["e4",30],["d4",7],["b3",2]]},"firouzja2003|vi_pranav":{"a":"firouzja2003","b":"vi_pranav","aw":8,"d":9,"bw":7,"n":24,"top":[["e4",16],["d4",7],["Nf3",1]]},"firouzja2003|mishanick":{"a":"firouzja2003","b":"mishanick","aw":2,"d":0,"bw":0,"n":2,"top":[["f4",1],["d4",1]]},"firouzja2003|polish_fighter3000":{"a":"firouzja2003","b":"polish_fighter3000","aw":2,"d":1,"bw":0,"n":3,"top":[["d4",2],["e4",1]]},"firouzja2003|hansontwitch":{"a":"firouzja2003","b":"hansontwitch","aw":1,"d":4,"bw":0,"n":5,"top":[["e4",3],["d4",2]]},"firouzja2003|magnuscarlsen":{"a":"firouzja2003","b":"magnuscarlsen","aw":10,"d":12,"bw":21,"n":43,"top":[["d4",28],["e4",13],["e3",1]]},"firouzja2003|grischuk":{"a":"firouzja2003","b":"grischuk","aw":3,"d":0,"bw":0,"n":3,"top":[["e4",2],["d4",1]]},"firouzja2003|philippians46":{"a":"firouzja2003","b":"philippians46","aw":1,"d":0,"bw":0,"n":1,"top":[["e4",1]]},"firouzja2003|sina-movahed":{"a":"firouzja2003","b":"sina-movahed","aw":12,"d":1,"bw":9,"n":22,"top":[["d4",11],["e4",11]]},"firouzja2003|lyonbeast":{"a":"firouzja2003","b":"lyonbeast","aw":2,"d":0,"bw":4,"n":6,"top":[["e4",4],["Nf3",2]]},"faustinooro|firouzja2003":{"a":"faustinooro","b":"firouzja2003","aw":1,"d":0,"bw":3,"n":4,"top":[["e4",3],["Nf3",1]]},"firouzja2003|rpragchess":{"a":"firouzja2003","b":"rpragchess","aw":1,"d":0,"bw":1,"n":2,"top":[["d4",1],["e4",1]]},"firouzja2003|javokhir_sindarov05":{"a":"firouzja2003","b":"javokhir_sindarov05","aw":5,"d":6,"bw":11,"n":22,"top":[["e4",15],["Nf3",5],["d4",2]]},"gurelediz|hansontwitch":{"a":"gurelediz","b":"hansontwitch","aw":5,"d":0,"bw":1,"n":6,"top":[["d4",3],["e4",2],["c4",1]]},"hansontwitch|vi_pranav":{"a":"hansontwitch","b":"vi_pranav","aw":0,"d":0,"bw":1,"n":1,"top":[["e4",1]]},"hansontwitch|magnuscarlsen":{"a":"hansontwitch","b":"magnuscarlsen","aw":0,"d":1,"bw":6,"n":7,"top":[["e4",5],["Nf3",1],["d4",1]]},"hansontwitch|sina-movahed":{"a":"hansontwitch","b":"sina-movahed","aw":3,"d":1,"bw":0,"n":4,"top":[["e4",3],["d4",1]]},"hansontwitch|polish_fighter3000":{"a":"hansontwitch","b":"polish_fighter3000","aw":1,"d":0,"bw":1,"n":2,"top":[["e4",2]]},"hansontwitch|mishanick":{"a":"hansontwitch","b":"mishanick","aw":0,"d":0,"bw":1,"n":1,"top":[["d4",1]]},"hansontwitch|philippians46":{"a":"hansontwitch","b":"philippians46","aw":0,"d":0,"bw":1,"n":1,"top":[["d4",1]]},"gurelediz|sina-movahed":{"a":"gurelediz","b":"sina-movahed","aw":2,"d":0,"bw":2,"n":4,"top":[["b3",3],["d4",1]]},"gurelediz|vi_pranav":{"a":"gurelediz","b":"vi_pranav","aw":10,"d":5,"bw":10,"n":25,"top":[["d4",11],["e4",10],["Nf3",3]]},"faustinooro|gurelediz":{"a":"faustinooro","b":"gurelediz","aw":7,"d":1,"bw":6,"n":14,"top":[["e4",8],["d4",2],["Nf3",2]]},"gurelediz|konavets":{"a":"gurelediz","b":"konavets","aw":3,"d":1,"bw":0,"n":4,"top":[["d4",4]]},"gurelediz|philippians46":{"a":"gurelediz","b":"philippians46","aw":7,"d":5,"bw":2,"n":14,"top":[["e4",5],["c4",4],["d4",3]]},"gurelediz|magnuscarlsen":{"a":"gurelediz","b":"magnuscarlsen","aw":27,"d":15,"bw":44,"n":86,"top":[["e4",43],["d4",20],["Nf3",12]]},"gurelediz|lyonbeast":{"a":"gurelediz","b":"lyonbeast","aw":2,"d":0,"bw":1,"n":3,"top":[["d4",2],["e4",1]]},"gurelediz|mishanick":{"a":"gurelediz","b":"mishanick","aw":2,"d":0,"bw":2,"n":4,"top":[["d4",4]]},"gmbrewchess|sina-movahed":{"a":"gmbrewchess","b":"sina-movahed","aw":0,"d":0,"bw":1,"n":1,"top":[["e4",1]]},"gmbrewchess|philippians46":{"a":"gmbrewchess","b":"philippians46","aw":43,"d":19,"bw":7,"n":69,"top":[["d4",22],["Nf3",12],["c4",9]]},"gmbrewchess|mishanick":{"a":"gmbrewchess","b":"mishanick","aw":4,"d":0,"bw":4,"n":8,"top":[["d4",6],["e4",2]]},"polish_fighter3000|vi_pranav":{"a":"polish_fighter3000","b":"vi_pranav","aw":2,"d":0,"bw":0,"n":2,"top":[["e4",1],["d4",1]]},"magnuscarlsen|vi_pranav":{"a":"magnuscarlsen","b":"vi_pranav","aw":27,"d":2,"bw":8,"n":37,"top":[["e4",25],["d4",9],["c4",2]]},"sina-movahed|vi_pranav":{"a":"sina-movahed","b":"vi_pranav","aw":16,"d":3,"bw":7,"n":26,"top":[["d4",14],["e4",7],["Nf3",3]]},"mishanick|vi_pranav":{"a":"mishanick","b":"vi_pranav","aw":1,"d":0,"bw":2,"n":3,"top":[["d4",3]]},"chesswarrior7197|vi_pranav":{"a":"chesswarrior7197","b":"vi_pranav","aw":3,"d":0,"bw":4,"n":7,"top":[["e4",5],["Nf3",1],["a4",1]]},"grischuk|vi_pranav":{"a":"grischuk","b":"vi_pranav","aw":1,"d":0,"bw":0,"n":1,"top":[["e4",1]]},"faustinooro|vi_pranav":{"a":"faustinooro","b":"vi_pranav","aw":4,"d":1,"bw":3,"n":8,"top":[["Nf3",7],["e4",1]]},"philippians46|vi_pranav":{"a":"philippians46","b":"vi_pranav","aw":0,"d":1,"bw":0,"n":1,"top":[["d4",1]]},"rpragchess|vi_pranav":{"a":"rpragchess","b":"vi_pranav","aw":1,"d":1,"bw":3,"n":5,"top":[["Nf3",2],["e4",2],["b3",1]]},"polish_fighter3000|sina-movahed":{"a":"polish_fighter3000","b":"sina-movahed","aw":1,"d":0,"bw":2,"n":3,"top":[["e4",3]]},"magnuscarlsen|polish_fighter3000":{"a":"magnuscarlsen","b":"polish_fighter3000","aw":8,"d":6,"bw":7,"n":21,"top":[["e4",10],["d4",6],["Nf3",3]]},"faustinooro|polish_fighter3000":{"a":"faustinooro","b":"polish_fighter3000","aw":0,"d":1,"bw":0,"n":1,"top":[["e4",1]]},"gmbrewchess|polish_fighter3000":{"a":"gmbrewchess","b":"polish_fighter3000","aw":3,"d":2,"bw":3,"n":8,"top":[["e4",7],["d4",1]]},"mishanick|polish_fighter3000":{"a":"mishanick","b":"polish_fighter3000","aw":3,"d":0,"bw":1,"n":4,"top":[["d4",4]]},"chesswarrior7197|polish_fighter3000":{"a":"chesswarrior7197","b":"polish_fighter3000","aw":2,"d":0,"bw":0,"n":2,"top":[["e4",2]]},"philippians46|polish_fighter3000":{"a":"philippians46","b":"polish_fighter3000","aw":0,"d":0,"bw":1,"n":1,"top":[["d4",1]]},"konavets|mishanick":{"a":"konavets","b":"mishanick","aw":2,"d":1,"bw":0,"n":3,"top":[["d4",2],["e4",1]]},"konavets|magnuscarlsen":{"a":"konavets","b":"magnuscarlsen","aw":7,"d":2,"bw":4,"n":13,"top":[["e4",6],["d4",4],["c4",2]]},"konavets|sina-movahed":{"a":"konavets","b":"sina-movahed","aw":9,"d":0,"bw":10,"n":19,"top":[["d4",10],["e4",9]]},"grischuk|konavets":{"a":"grischuk","b":"konavets","aw":0,"d":0,"bw":1,"n":1,"top":[["e4",1]]},"faustinooro|konavets":{"a":"faustinooro","b":"konavets","aw":0,"d":0,"bw":2,"n":2,"top":[["Nf3",1],["e4",1]]},"konavets|philippians46":{"a":"konavets","b":"philippians46","aw":9,"d":2,"bw":7,"n":18,"top":[["e4",14],["d4",3],["b3",1]]},"grischuk|magnuscarlsen":{"a":"grischuk","b":"magnuscarlsen","aw":1,"d":0,"bw":2,"n":3,"top":[["e4",2],["d4",1]]},"grischuk|mishanick":{"a":"grischuk","b":"mishanick","aw":2,"d":0,"bw":3,"n":5,"top":[["e4",3],["d4",2]]},"grischuk|lyonbeast":{"a":"grischuk","b":"lyonbeast","aw":0,"d":1,"bw":0,"n":1,"top":[["e4",1]]},"lyonbeast|vi_pranav":{"a":"lyonbeast","b":"vi_pranav","aw":0,"d":0,"bw":1,"n":1,"top":[["e4",1]]},"javokhir_sindarov05|lyonbeast":{"a":"javokhir_sindarov05","b":"lyonbeast","aw":1,"d":0,"bw":1,"n":2,"top":[["e4",2]]},"chesswarrior7197|lyonbeast":{"a":"chesswarrior7197","b":"lyonbeast","aw":1,"d":1,"bw":0,"n":2,"top":[["e4",1],["d4",1]]},"lyonbeast|mishanick":{"a":"lyonbeast","b":"mishanick","aw":0,"d":1,"bw":0,"n":1,"top":[["d4",1]]},"faustinooro|lyonbeast":{"a":"faustinooro","b":"lyonbeast","aw":3,"d":0,"bw":0,"n":3,"top":[["e4",3]]},"lyonbeast|sina-movahed":{"a":"lyonbeast","b":"sina-movahed","aw":0,"d":1,"bw":3,"n":4,"top":[["d4",2],["Nf3",1],["e4",1]]},"lyonbeast|magnuscarlsen":{"a":"lyonbeast","b":"magnuscarlsen","aw":0,"d":2,"bw":1,"n":3,"top":[["d4",2],["e4",1]]},"hikaru|javokhir_sindarov05":{"a":"hikaru","b":"javokhir_sindarov05","aw":2,"d":0,"bw":0,"n":2,"top":[["e4",2]]},"javokhir_sindarov05|philippians46":{"a":"javokhir_sindarov05","b":"philippians46","aw":0,"d":1,"bw":0,"n":1,"top":[["Nf3",1]]},"javokhir_sindarov05|magnuscarlsen":{"a":"javokhir_sindarov05","b":"magnuscarlsen","aw":6,"d":2,"bw":13,"n":21,"top":[["e4",16],["d4",4],["c4",1]]},"chesswarrior7197|magnuscarlsen":{"a":"chesswarrior7197","b":"magnuscarlsen","aw":8,"d":8,"bw":10,"n":26,"top":[["e4",18],["d4",6],["c4",1]]},"magnuscarlsen|mishanick":{"a":"magnuscarlsen","b":"mishanick","aw":17,"d":5,"bw":11,"n":33,"top":[["d4",22],["e4",7],["c4",4]]},"faustinooro|magnuscarlsen":{"a":"faustinooro","b":"magnuscarlsen","aw":2,"d":5,"bw":11,"n":18,"top":[["e4",12],["d4",6]]},"magnuscarlsen|sina-movahed":{"a":"magnuscarlsen","b":"sina-movahed","aw":57,"d":12,"bw":19,"n":88,"top":[["e4",60],["d4",21],["c4",4]]},"magnuscarlsen|philippians46":{"a":"magnuscarlsen","b":"philippians46","aw":9,"d":2,"bw":1,"n":12,"top":[["d4",9],["e4",2],["b3",1]]},"chesswarrior7197|gurelediz":{"a":"chesswarrior7197","b":"gurelediz","aw":0,"d":0,"bw":2,"n":2,"top":[["e4",2]]},"chesswarrior7197|mishanick":{"a":"chesswarrior7197","b":"mishanick","aw":0,"d":0,"bw":1,"n":1,"top":[["e4",1]]},"chesswarrior7197|sina-movahed":{"a":"chesswarrior7197","b":"sina-movahed","aw":15,"d":3,"bw":8,"n":26,"top":[["e4",20],["d4",5],["c4",1]]},"rpragchess|sina-movahed":{"a":"rpragchess","b":"sina-movahed","aw":14,"d":0,"bw":8,"n":22,"top":[["e4",12],["d4",7],["Nf3",3]]},"mishanick|philippians46":{"a":"mishanick","b":"philippians46","aw":5,"d":1,"bw":10,"n":16,"top":[["d4",10],["e4",6]]},"philippians46|sina-movahed":{"a":"philippians46","b":"sina-movahed","aw":2,"d":1,"bw":4,"n":7,"top":[["e4",4],["d4",2],["a3",1]]},"faustinooro|sina-movahed":{"a":"faustinooro","b":"sina-movahed","aw":12,"d":1,"bw":12,"n":25,"top":[["e4",18],["d4",6],["Nf3",1]]},"faustinooro|mishanick":{"a":"faustinooro","b":"mishanick","aw":0,"d":0,"bw":1,"n":1,"top":[["d4",1]]},"mishanick|sina-movahed":{"a":"mishanick","b":"sina-movahed","aw":2,"d":2,"bw":2,"n":6,"top":[["d4",5],["c4",1]]}}};
+
+      const NP = DATA.players.length;
+      const pIdx = Object.fromEntries(DATA.players.map((p, i) => [p.u, i]));
+      const pMap = Object.fromEntries(DATA.players.map(p => [p.u, p]));
+      const m1Idx = Object.fromEntries(DATA.m1_moves.map((m, i) => [m, i]));
+      const r1Idx = Object.fromEntries(DATA.r1_moves.map((m, i) => [m, i]));
+
+      function softmax(logits) {
+        let mx = -Infinity;
+        for (const v of logits) if (v > mx) mx = v;
+        const ex = logits.map(v => Math.exp(v - mx));
+        const s = ex.reduce((a, b) => a + b, 0);
+        return ex.map(v => v / s);
+      }
+      function matVec(x, W) {
+        const cols = W[0].length;
+        const out = new Array(cols).fill(0);
+        for (let i = 0; i < x.length; i++) {
+          const xi = x[i];
+          if (xi === 0) continue;
+          const row = W[i];
+          for (let j = 0; j < cols; j++) out[j] += xi * row[j];
+        }
+        return out;
+      }
+
+      function predictM1(wUser, tc, wStreak, eloDiff) {
+        const x = new Array(1 + NP + 4).fill(0);
+        x[0] = 1;
+        x[1 + pIdx[wUser]] = 1;
+        x[1 + NP] = tc === "bullet" ? 1 : 0;
+        x[2 + NP] = tc === "rapid" ? 1 : 0;
+        x[3 + NP] = Math.max(-5, Math.min(5, wStreak)) / 3;
+        x[4 + NP] = Math.max(-3, Math.min(3, eloDiff / 200));
+        return softmax(matVec(x, DATA.W_m1));
+      }
+
+      function predictR1(bUser, m1Move, tc, bStreak, blackEloDiff) {
+        const x = new Array(1 + NP + DATA.m1_moves.length + 4).fill(0);
+        x[0] = 1;
+        x[1 + pIdx[bUser]] = 1;
+        x[1 + NP + m1Idx[m1Move]] = 1;
+        const off = 1 + NP + DATA.m1_moves.length;
+        x[off] = tc === "bullet" ? 1 : 0;
+        x[off + 1] = tc === "rapid" ? 1 : 0;
+        x[off + 2] = Math.max(-5, Math.min(5, bStreak)) / 3;
+        x[off + 3] = Math.max(-3, Math.min(3, blackEloDiff / 200));
+        return softmax(matVec(x, DATA.W_r1));
+      }
+
+      function predictWDL(wUser, bUser, tc, wStreak, eloDiff, m1Move, r1Move) {
+        const x = new Array(1 + NP + 4 + DATA.m1_moves.length + DATA.r1_moves.length).fill(0);
+        x[0] = 1;
+        x[1 + pIdx[wUser]] = 1;
+        const off = 1 + NP;
+        x[off] = tc === "bullet" ? 1 : 0;
+        x[off + 1] = tc === "rapid" ? 1 : 0;
+        x[off + 2] = Math.max(-5, Math.min(5, wStreak)) / 3;
+        x[off + 3] = Math.max(-3, Math.min(3, eloDiff / 200));
+        const off2 = off + 4;
+        x[off2 + m1Idx[m1Move]] = 1;
+        x[off2 + DATA.m1_moves.length + r1Idx[r1Move]] = 1;
+        const pr = softmax(matVec(x, DATA.W_wdl));
+        // Gentle Black-strength empirical Bayes residual shift
+        const bAdj = pMap[bUser].black_adj || 0;
+        const win = Math.max(0.01, Math.min(0.98, pr[0] - bAdj));
+        const loss = Math.max(0.01, Math.min(0.98, pr[2] + bAdj));
+        const draw = Math.max(0.01, pr[1]);
+        const s = win + draw + loss;
+        return { win: win / s, draw: draw / s, loss: loss / s };
+      }
+
+      function getM2(wUser, m1Move, r1Move) {
+        const list = (DATA.m2_map[wUser] || {})[`${m1Move}|${r1Move}`];
+        if (!list || !list.length) return [];
+        const tot = list.reduce((s, [, c]) => s + c, 0);
+        return list.map(([mv, c]) => ({ mv, c, tot, p: c / tot }));
+      }
+
+      function sampleIdx(probs, rng) {
+        const u = rng();
+        let acc = 0;
+        for (let i = 0; i < probs.length; i++) {
+          acc += probs[i];
+          if (u <= acc) return i;
+        }
+        return probs.length - 1;
+      }
+
+      function makeRng(seed) {
+        let a = seed >>> 0;
+        return () => {
+          a = (a + 0x6D2B79F5) >>> 0;
+          let t = Math.imul(a ^ (a >>> 15), 1 | a);
+          t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+          return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+        };
+      }
+
+      function tok(name, fb) {
+        return getComputedStyle(document.documentElement).getPropertyValue(name).trim() || fb;
+      }
+
+      // State
+      const selW = document.getElementById("sel-w");
+      const selB = document.getElementById("sel-b");
+      const selTC = document.getElementById("sel-tc");
+      const rngWS = document.getElementById("rng-ws");
+      const rngBS = document.getElementById("rng-bs");
+      const opts = DATA.players.map(p => `<option value="${p.u}">#${p.rank} ${p.name}</option>`).join("");
+      selW.innerHTML = opts;
+      selB.innerHTML = opts;
+      selW.value = "magnuscarlsen";
+      selB.value = "hikaru";
+
+      let simSeed = 2027;
+      let selM1 = null, selR1 = null;
+      let lastRoll = null; // { m1, r1, m2, outcome }
+
+      function simulateAndRender() {
+        const w = selW.value, b = selB.value, tc = selTC.value;
+        const ws = Number(rngWS.value), bs = Number(rngBS.value);
+        document.getElementById("lbl-ws").textContent = ws > 0 ? `+${ws}` : `${ws}`;
+        document.getElementById("lbl-bs").textContent = bs > 0 ? `+${bs}` : `${bs}`;
+
+        const wp = pMap[w], bp = pMap[b];
+        const wElo = wp.elo[tc], bElo = bp.elo[tc];
+        const eloDiff = wElo - bElo;
+
+        // Compute exact tree probabilities
+        const pM1 = predictM1(w, tc, ws, eloDiff);
+        const r1Cache = {};
+        const wdlCache = {};
+        DATA.m1_moves.forEach(m1 => {
+          r1Cache[m1] = predictR1(b, m1, tc, bs, -eloDiff);
+          DATA.r1_moves.forEach(r1 => {
+            wdlCache[`${m1}|${r1}`] = predictWDL(w, b, tc, ws, eloDiff, m1, r1);
+          });
+        });
+
+        // Run 5,000 Monte Carlo simulated games through the exact tree
+        const N = 5000;
+        const rng = makeRng(simSeed);
+        let totW = 0, totD = 0, totL = 0;
+        for (let i = 0; i < N; i++) {
+          const i1 = sampleIdx(pM1, rng);
+          const m1 = DATA.m1_moves[i1];
+          const i2 = sampleIdx(r1Cache[m1], rng);
+          const r1 = DATA.r1_moves[i2];
+          const wd = wdlCache[`${m1}|${r1}`];
+          const u = rng();
+          if (u < wd.win) totW++;
+          else if (u < wd.win + wd.draw) totD++;
+          else totL++;
+        }
+        const pw = totW / N, pd = totD / N, pl = totL / N;
+
+        // Update winner strip
+        const fav = pw > pl + 0.03 ? `${wp.name} (White)` : pl > pw + 0.03 ? `${bp.name} (Black)` : "Too close to call";
+        const favP = pw > pl + 0.03 ? `${(pw * 100).toFixed(1)}% win` : pl > pw + 0.03 ? `${(pl * 100).toFixed(1)}% win` : `${(pw * 100).toFixed(1)}% vs ${(pl * 100).toFixed(1)}%`;
+        document.getElementById("winner-headline").textContent = `${fav} — ${favP}`;
+        document.getElementById("elo-line").textContent = `${tc.toUpperCase()} avg Elo: ${wElo} vs ${bElo} (Δ ${eloDiff >= 0 ? "+" : ""}${eloDiff}) · streaks ${ws >= 0 ? "+" : ""}${ws} / ${bs >= 0 ? "+" : ""}${bs}`;
+        document.getElementById("wdl-w").textContent = `${wp.name.split(" ")[0]} (W): ${(pw * 100).toFixed(1)}%`;
+        document.getElementById("wdl-d").textContent = `Draw: ${(pd * 100).toFixed(1)}%`;
+        document.getElementById("wdl-b").textContent = `${bp.name.split(" ")[0]} (B): ${(pl * 100).toFixed(1)}%`;
+        document.getElementById("wdl-bar").innerHTML = `
+          <div style="width:${(pw * 100).toFixed(1)}%; background:var(--chart-2)"></div>
+          <div style="width:${(pd * 100).toFixed(1)}%; background:var(--muted-foreground)"></div>
+          <div style="width:${(pl * 100).toFixed(1)}%; background:var(--chart-3)"></div>
+        `;
+
+        // Real H2H line
+        const [a, z] = [w, b].sort();
+        const h2h = DATA.h2h[`${a}|${z}`];
+        document.getElementById("h2h-line").innerHTML = h2h
+          ? `Real H2H in sample: <b>${pMap[h2h.a].name.split(" ")[0]} ${h2h.aw}–${h2h.d}–${h2h.bw} ${pMap[h2h.b].name.split(" ")[0]}</b> (${h2h.n} games)`
+          : `No direct H2H games between these two in the 8-month sample.`;
+
+        // Pick default selection (most likely branch)
+        const m1Sorted = DATA.m1_moves.map((m, i) => ({ m, p: pM1[i] })).sort((x, y) => y.p - x.p);
+        if (!selM1 || !DATA.m1_moves.includes(selM1)) selM1 = m1Sorted[0].m;
+        const r1Arr = r1Cache[selM1];
+        const r1Sorted = DATA.r1_moves.map((r, i) => ({ r, p: r1Arr[i] })).sort((x, y) => y.p - x.p);
+        if (!selR1 || !DATA.r1_moves.includes(selR1)) selR1 = r1Sorted[0].r;
+
+        // Draw SVG Decision Tree (top 3 White M1 x top 2 Black R1 x top 2 White M2)
+        drawTreeSVG(wp, bp, m1Sorted, r1Cache, wdlCache, w);
+
+        // Render bottom 3-column interactive card explorer
+        renderCards(wp, bp, w, b, m1Sorted, r1Cache, wdlCache, selM1, selR1);
+      }
+
+      function drawTreeSVG(wp, bp, m1Sorted, r1Cache, wdlCache, wUser) {
+        const svg = document.getElementById("tree-svg");
+        const ns = "http://www.w3.org/2000/svg";
+        while (svg.firstChild) svg.removeChild(svg.firstChild);
+        const el = (tag, attrs = {}, txt = null) => {
+          const n = document.createElementNS(ns, tag);
+          for (const [k, v] of Object.entries(attrs)) n.setAttribute(k, String(v));
+          if (txt !== null) n.textContent = txt;
+          return n;
+        };
+
+        const fg = tok("--foreground", "#e5e7eb");
+        const muted = tok("--muted-foreground", "#9ca3af");
+        const card = tok("--card", "#1f2937");
+        const border = tok("--border", "#374151");
+        const cW = tok("--chart-2", "#10b981");
+        const cEven = tok("--chart-1", "#3b82f6");
+        const cB = tok("--chart-3", "#f97316");
+        const edgeCol = (wProb, lProb) => wProb > lProb + 0.08 ? cW : lProb > wProb + 0.08 ? cB : cEven;
+
+        const colX = [10, 148, 344, 540, 738];
+        const colW = [96, 146, 146, 146, 152];
+        ["Match", `White · ${wp.name.split(" ")[0]}`, `Black · ${bp.name.split(" ")[0]}`, `White M2`, "Win / Draw / Loss"].forEach((t, i) => {
+          svg.appendChild(el("text", { x: colX[i] + colW[i] / 2, y: 18, "text-anchor": "middle", fill: muted, "font-size": 11.5, "font-weight": "600" }, t));
+        });
+
+        // Build top-3 x top-2 x top-2 hierarchy
+        const branches = m1Sorted.slice(0, 3).map(({ m: m1, p: p1 }) => {
+          const rList = DATA.r1_moves.map((r, i) => ({ r, p: r1Cache[m1][i] })).sort((a, b) => b.p - a.p).slice(0, 2);
+          return {
+            m1, p1,
+            children: rList.map(({ r: r1, p: p2 }) => {
+              const wd = wdlCache[`${m1}|${r1}`];
+              const m2s = getM2(wUser, m1, r1).slice(0, 2);
+              const kids = m2s.length
+                ? m2s.map(x => ({ mv: x.mv, p: x.p, cum: p1 * p2 * x.p, wd, n: `${x.c}/${x.tot}` }))
+                : [{ mv: "(any)", p: 1.0, cum: p1 * p2, wd, n: "est." }];
+              return { r1, p2, cum: p1 * p2, wd, children: kids };
+            }),
+          };
+        });
+
+        const leaves = [];
+        branches.forEach(b1 => b1.children.forEach(b2 => b2.children.forEach(b3 => leaves.push({ b1, b2, b3 }))));
+        const topY = 30, botY = 382, stepY = (botY - topY) / leaves.length;
+        const pos3 = leaves.map((lf, i) => ({ lf, y: topY + (i + 0.5) * stepY }));
+        const map2 = new Map(), map1 = new Map();
+        pos3.forEach(({ lf, y }) => {
+          if (!map2.has(lf.b2)) map2.set(lf.b2, { ys: [], b1: lf.b1, b2: lf.b2 });
+          map2.get(lf.b2).ys.push(y);
+          if (!map1.has(lf.b1)) map1.set(lf.b1, { ys: [], b1: lf.b1 });
+          map1.get(lf.b1).ys.push(y);
+        });
+        const avg = a => a.reduce((x, y) => x + y, 0) / a.length;
+        const rootY = avg(pos3.map(p => p.y));
+
+        const isHit1 = b1 => lastRoll && lastRoll.m1 === b1.m1;
+        const isHit2 = (b1, b2) => isHit1(b1) && lastRoll.r1 === b2.r1;
+        const isHit3 = (b1, b2, b3) => isHit2(b1, b2) && (lastRoll.m2 === b3.mv || b3.mv === "(any)");
+
+        // Ribbons
+        map1.forEach(({ ys, b1 }) => {
+          const y1 = avg(ys), x0 = colX[0] + colW[0], x1 = colX[1], mx = (x0 + x1) / 2;
+          const hit = isHit1(b1);
+          svg.appendChild(el("path", { d: `M${x0},${rootY} C${mx},${rootY} ${mx},${y1} ${x1},${y1}`, fill: "none", stroke: hit ? fg : cEven, "stroke-width": Math.max(1.8, b1.p1 * 18), opacity: hit ? 0.95 : 0.42 }));
+        });
+        map2.forEach(({ ys, b1, b2 }) => {
+          const y0 = avg(map1.get(b1).ys), y1 = avg(ys), x0 = colX[1] + colW[1], x1 = colX[2], mx = (x0 + x1) / 2;
+          const hit = isHit2(b1, b2);
+          svg.appendChild(el("path", { d: `M${x0},${y0} C${mx},${y0} ${mx},${y1} ${x1},${y1}`, fill: "none", stroke: hit ? fg : edgeCol(b2.wd.win, b2.wd.loss), "stroke-width": Math.max(1.5, b2.cum * 24), opacity: hit ? 0.95 : 0.45 }));
+        });
+        pos3.forEach(({ lf, y }) => {
+          const y0 = avg(map2.get(lf.b2).ys), x0 = colX[2] + colW[2], x1 = colX[3], mx = (x0 + x1) / 2;
+          const hit = isHit3(lf.b1, lf.b2, lf.b3);
+          const ec = edgeCol(lf.b3.wd.win, lf.b3.wd.loss);
+          svg.appendChild(el("path", { d: `M${x0},${y0} C${mx},${y0} ${mx},${y} ${x1},${y}`, fill: "none", stroke: hit ? fg : ec, "stroke-width": Math.max(1.2, lf.b3.cum * 34), opacity: hit ? 0.95 : 0.42 }));
+          svg.appendChild(el("line", { x1: colX[3] + colW[3], y1: y, x2: colX[4], y2: y, stroke: hit ? fg : ec, "stroke-width": hit ? 2.4 : 1.1, opacity: hit ? 0.95 : 0.45 }));
+        });
+
+        // Root
+        svg.appendChild(el("rect", { x: colX[0], y: rootY - 28, width: colW[0], height: 56, rx: 8, fill: card, stroke: border, "stroke-width": 1.5 }));
+        svg.appendChild(el("text", { x: colX[0] + colW[0] / 2, y: rootY - 5, "text-anchor": "middle", fill: fg, "font-size": 11.5, "font-weight": "700" }, "Start"));
+        svg.appendChild(el("text", { x: colX[0] + colW[0] / 2, y: rootY + 12, "text-anchor": "middle", fill: muted, "font-size": 10, "font-family": "ui-monospace, monospace" }, "5,000 MC"));
+
+        // L1 cards
+        map1.forEach(({ ys, b1 }) => {
+          const y = avg(ys), h = 40, x = colX[1], w = colW[1];
+          const hit = isHit1(b1);
+          svg.appendChild(el("rect", { x, y: y - h / 2, width: w, height: h, rx: 6, fill: card, stroke: hit ? fg : border, "stroke-width": hit ? 2.2 : 1.2 }));
+          svg.appendChild(el("rect", { x, y: y - h / 2, width: 5, height: h, rx: 2, fill: cEven }));
+          svg.appendChild(el("text", { x: x + 12, y: y - 2, fill: fg, "font-size": 12.5, "font-weight": "700", "font-family": "ui-monospace, monospace" }, `1. ${b1.m1}`));
+          svg.appendChild(el("text", { x: x + 12, y: y + 13, fill: muted, "font-size": 10.5, "font-family": "ui-monospace, monospace" }, `${(b1.p1 * 100).toFixed(1)}% chance`));
+        });
+
+        // L2 cards
+        map2.forEach(({ ys, b1, b2 }) => {
+          const y = avg(ys), h = 34, x = colX[2], w = colW[2];
+          const hit = isHit2(b1, b2);
+          const ec = edgeCol(b2.wd.win, b2.wd.loss);
+          svg.appendChild(el("rect", { x, y: y - h / 2, width: w, height: h, rx: 5, fill: card, stroke: hit ? fg : ec, "stroke-width": hit ? 2.2 : 1.1 }));
+          svg.appendChild(el("rect", { x, y: y - h / 2, width: 4, height: h, rx: 2, fill: ec }));
+          svg.appendChild(el("text", { x: x + 10, y: y - 1, fill: fg, "font-size": 11.5, "font-weight": "700", "font-family": "ui-monospace, monospace" }, `1... ${b2.r1}`));
+          svg.appendChild(el("text", { x: x + 10, y: y + 12, fill: muted, "font-size": 9.8, "font-family": "ui-monospace, monospace" }, `${Math.round(b2.p2 * 100)}% cond · ${(b2.cum * 100).toFixed(1)}%`));
+        });
+
+        // L3 + W/D/L bars
+        pos3.forEach(({ lf, y }) => {
+          const b3 = lf.b3, h = 23, x = colX[3], w = colW[3];
+          const hit = isHit3(lf.b1, lf.b2, b3);
+          const ec = edgeCol(b3.wd.win, b3.wd.loss);
+          svg.appendChild(el("rect", { x, y: y - h / 2, width: w, height: h, rx: 4, fill: card, stroke: hit ? fg : border, "stroke-width": hit ? 2 : 0.9 }));
+          svg.appendChild(el("rect", { x, y: y - h / 2, width: 4, height: h, rx: 2, fill: ec }));
+          svg.appendChild(el("text", { x: x + 10, y: y + 4, fill: fg, "font-size": 10.8, "font-weight": "700", "font-family": "ui-monospace, monospace" }, `2. ${b3.mv}`));
+          svg.appendChild(el("text", { x: x + w - 6, y: y + 4, "text-anchor": "end", fill: muted, "font-size": 9.5, "font-family": "ui-monospace, monospace" }, `${(b3.cum * 100).toFixed(1)}%`));
+
+          // Outcome mini stacked bar
+          const ox = colX[4], ow = colW[4] - 58;
+          const bw1 = b3.wd.win * ow, bw2 = b3.wd.draw * ow, bw3 = b3.wd.loss * ow;
+          svg.appendChild(el("rect", { x: ox, y: y - 6, width: bw1, height: 12, rx: 2, fill: cW }));
+          svg.appendChild(el("rect", { x: ox + bw1, y: y - 6, width: bw2, height: 12, fill: muted, opacity: 0.5 }));
+          svg.appendChild(el("rect", { x: ox + bw1 + bw2, y: y - 6, width: bw3, height: 12, rx: 2, fill: cB }));
+          svg.appendChild(el("text", { x: ox + ow + 6, y: y + 4, fill: fg, "font-size": 10, "font-family": "ui-monospace, monospace" }, `${Math.round(b3.wd.win * 100)}/${Math.round(b3.wd.loss * 100)}`));
+        });
+      }
+
+      function renderCards(wp, bp, wUser, bUser, m1Sorted, r1Cache, wdlCache, m1, r1) {
+        const makeCard = (title, prob, sub, active, key, color) => `
+          <button data-pick="${key}" class="w-full text-left rounded-lg border border-[var(--border)] bg-[var(--background)] p-2.5 transition cursor-pointer hover:opacity-95" style="${active ? `border-color:${color}; box-shadow:0 0 0 1px ${color};` : ""}">
+            <div class="flex items-center justify-between gap-2">
+              <span class="font-mono font-bold text-sm">${title}</span>
+              <span class="font-mono text-xs font-bold tabular-nums">${(prob * 100).toFixed(1)}%</span>
+            </div>
+            <div class="mt-1.5 h-1.5 rounded-full bg-[var(--card)] overflow-hidden">
+              <div class="h-full rounded-full" style="width:${Math.max(2, prob * 100).toFixed(1)}%; background:${color}"></div>
+            </div>
+            <div class="mt-1 text-xs font-mono text-[var(--muted-foreground)]">${sub}</div>
+          </button>
+        `;
+
+        document.getElementById("col1-h").textContent = `Ply 1 · ${wp.name.split(" ")[0]} (W)`;
+        document.getElementById("col1").innerHTML = m1Sorted
+          .map(({ m, p }) => makeCard(`1. ${m}`, p, `fitted opening share`, m === m1, `1:${m}`, "var(--chart-1)"))
+          .join("");
+
+        const p1 = (m1Sorted.find(x => x.m === m1) || { p: 0 }).p;
+        const rList = DATA.r1_moves.map((r, i) => ({ r, p: r1Cache[m1][i] })).sort((a, b) => b.p - a.p);
+        document.getElementById("col2-h").textContent = `Ply 2 · ${bp.name.split(" ")[0]} (B)`;
+        document.getElementById("col2-sub").textContent = `vs 1. ${m1}`;
+        document.getElementById("col2").innerHTML = rList
+          .map(({ r, p }) => {
+            const wd = wdlCache[`${m1}|${r}`];
+            const col = wd.win > wd.loss + 0.08 ? "var(--chart-2)" : wd.loss > wd.win + 0.08 ? "var(--chart-3)" : "var(--chart-1)";
+            return makeCard(`1... ${r}`, p, `W ${(wd.win * 100).toFixed(0)}% / D ${(wd.draw * 100).toFixed(0)}% / L ${(wd.loss * 100).toFixed(0)}% · path ${(p1 * p * 100).toFixed(1)}%`, r === r1, `2:${r}`, col);
+          })
+          .join("");
+
+        const m2List = getM2(wUser, m1, r1);
+        const p2 = (rList.find(x => x.r === r1) || { p: 0 }).p;
+        const wd = wdlCache[`${m1}|${r1}`];
+        document.getElementById("col3-h").textContent = `Ply 3 · ${wp.name.split(" ")[0]} (W)`;
+        document.getElementById("col3-sub").textContent = `${m1} ${r1}`;
+        document.getElementById("col3").innerHTML = m2List.length
+          ? m2List.map(x => makeCard(`2. ${x.mv}`, x.p, `n=${x.c}/${x.tot} · path ${(p1 * p2 * x.p * 100).toFixed(1)}%`, false, `3:${x.mv}`, "var(--chart-2)")).join("")
+          : `<div class="text-xs text-[var(--muted-foreground)] italic p-2">Sparse line for ${wp.name.split(" ")[0]} (&lt;3 games). Branch W/D/L estimate: W ${(wd.win * 100).toFixed(1)}% / D ${(wd.draw * 100).toFixed(1)}% / L ${(wd.loss * 100).toFixed(1)}%.</div>`;
+
+        document.querySelectorAll("[data-pick]").forEach(btn => {
+          btn.addEventListener("click", () => {
+            const [lvl, mv] = btn.dataset.pick.split(":");
+            if (lvl === "1") { selM1 = mv; selR1 = null; }
+            else if (lvl === "2") { selR1 = mv; }
+            lastRoll = null;
+            document.getElementById("roll-banner").classList.add("hidden");
+            simulateAndRender();
+          });
+        });
+      }
+
+      document.getElementById("btn-play1").addEventListener("click", () => {
+        const w = selW.value, b = selB.value, tc = selTC.value;
+        const ws = Number(rngWS.value), bs = Number(rngBS.value);
+        const eloDiff = pMap[w].elo[tc] - pMap[b].elo[tc];
+        const rng = Math.random;
+        const pM1 = predictM1(w, tc, ws, eloDiff);
+        const m1 = DATA.m1_moves[sampleIdx(pM1, rng)];
+        const pR1 = predictR1(b, m1, tc, bs, -eloDiff);
+        const r1 = DATA.r1_moves[sampleIdx(pR1, rng)];
+        const m2s = getM2(w, m1, r1);
+        const m2 = m2s.length ? m2s[sampleIdx(m2s.map(x => x.p), rng)].mv : "(any)";
+        const wd = predictWDL(w, b, tc, ws, eloDiff, m1, r1);
+        const u = rng();
+        const outcome = u < wd.win ? `${pMap[w].name} (White) wins` : u < wd.win + wd.draw ? "Draw" : `${pMap[b].name} (Black) wins`;
+        lastRoll = { m1, r1, m2, outcome };
+        selM1 = m1; selR1 = r1;
+        const banner = document.getElementById("roll-banner");
+        banner.classList.remove("hidden");
+        banner.innerHTML = `<span><b>Rolled game:</b> <span class="font-mono">1. ${m1} ${r1} 2. ${m2}</span> → <b>${outcome}</b></span><span class="font-mono text-[var(--muted-foreground)]">branch W/D/L: ${(wd.win*100).toFixed(0)}/${(wd.draw*100).toFixed(0)}/${(wd.loss*100).toFixed(0)}%</span>`;
+        simulateAndRender();
+      });
+
+      document.getElementById("btn-swap").addEventListener("click", () => {
+        const tmp = selW.value; selW.value = selB.value; selB.value = tmp;
+        selM1 = null; selR1 = null; lastRoll = null;
+        document.getElementById("roll-banner").classList.add("hidden");
+        simulateAndRender();
+      });
+      document.getElementById("btn-sim").addEventListener("click", () => {
+        simSeed += 17;
+        simulateAndRender();
+      });
+      [selW, selB, selTC, rngWS, rngBS].forEach(el => {
+        el.addEventListener("input", () => {
+          if (el === selW || el === selB) { selM1 = null; selR1 = null; }
+          lastRoll = null;
+          document.getElementById("roll-banner").classList.add("hidden");
+          simulateAndRender();
+        });
+      });
+      window.addEventListener("themechange", simulateAndRender);
+      simulateAndRender();
+    })();
+  </script>
+</body>
+</html>

@@ -1,0 +1,250 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <script src="https://www.gstatic.com/antigravity/web/dev/tailwindcss.min.js"></script>
+</head>
+<body class="bg-transparent text-[var(--foreground)] antialiased p-0 m-0">
+  <div class="py-2 space-y-2 min-w-0">
+    <!-- Single compact tab row -->
+    <div class="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-[var(--card-border)] text-xs">
+      <div class="flex items-center gap-1 overflow-x-auto whitespace-nowrap">
+        <button data-tab="pca" class="tab-btn px-2.5 py-1 rounded-md font-medium transition cursor-pointer">Style map (PCA)</button>
+        <button data-tab="streak" class="tab-btn px-2.5 py-1 rounded-md font-medium transition cursor-pointer">Streak reactivity</button>
+        <button data-tab="h2h" class="tab-btn px-2.5 py-1 rounded-md font-medium transition cursor-pointer">Top rivalries</button>
+      </div>
+      <span class="font-mono tabular-nums text-[var(--muted-foreground)]">19 GMs · 19,899 games · 1,349 H2H</span>
+    </div>
+
+    <div class="w-full min-w-0">
+      <svg id="chart" viewBox="0 0 660 295" class="w-full h-auto block"></svg>
+    </div>
+
+    <div id="legend" class="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 text-xs text-[var(--muted-foreground)] px-1"></div>
+  </div>
+
+  <script>
+    (() => {
+      // Exact measured output from mc.chess.top20 analyze (.local/chess/top20_summary.json)
+      const PLAYERS = [
+        { u: "hikaru",              r: 2,  n: 3978, sw: 0.2231, x: -0.0728, y:  0.3144, e4s: -0.2512, tw: "e4",  tb: "g6"  },
+        { u: "denlaz",              r: 3,  n: 758,  sw: 0.0000, x:  0.3334, y: -0.1384, e4s: -0.0966, tw: "d4",  tb: "Nf6" },
+        { u: "firouzja2003",        r: 4,  n: 739,  sw: 0.0456, x: -0.1222, y: -0.0076, e4s:  0.1083, tw: "e4",  tb: "c6"  },
+        { u: "hansontwitch",        r: 5,  n: 256,  sw: 0.0076, x: -0.2911, y: -0.0770, e4s:  0.1864, tw: "e4",  tb: "Nf6" },
+        { u: "gurelediz",           r: 6,  n: 1188, sw: 0.2328, x:  0.1956, y:  0.0468, e4s: -0.1035, tw: "d4",  tb: "Nf6" },
+        { u: "gmbrewchess",         r: 7,  n: 1118, sw: 0.0751, x:  0.0011, y:  0.0850, e4s: -0.0045, tw: "e4",  tb: "e5"  },
+        { u: "vi_pranav",           r: 8,  n: 1151, sw: 0.0262, x:  0.0108, y:  0.1771, e4s:  0.0407, tw: "Nf3", tb: "Nf6" },
+        { u: "polish_fighter3000",  r: 9,  n: 701,  sw: 0.0859, x:  0.2042, y: -0.0053, e4s:  0.0247, tw: "d4",  tb: "Nf6" },
+        { u: "konavets",            r: 10, n: 857,  sw: 0.0140, x: -0.0507, y: -0.1279, e4s: -0.1861, tw: "e4",  tb: "Nf6" },
+        { u: "grischuk",            r: 11, n: 510,  sw: 0.0000, x: -0.5721, y: -0.3364, e4s:  0.0000, tw: "e4",  tb: "Nf6" },
+        { u: "lyonbeast",           r: 12, n: 575,  sw: 0.0276, x: -0.1543, y: -0.1015, e4s:  0.2451, tw: "e4",  tb: "Nf6" },
+        { u: "javokhir_sindarov05", r: 13, n: 289,  sw: 0.0280, x: -0.2059, y:  0.1205, e4s:  0.1472, tw: "Nf3", tb: "Nf6" },
+        { u: "magnuscarlsen",       r: 14, n: 2671, sw: 0.0777, x:  0.1657, y:  0.0526, e4s: -0.0292, tw: "d4",  tb: "c5"  },
+        { u: "chesswarrior7197",    r: 15, n: 279,  sw: 0.0709, x: -0.2369, y: -0.0287, e4s: -0.0958, tw: "e4",  tb: "d5"  },
+        { u: "rpragchess",          r: 16, n: 220,  sw: 0.0909, x: -0.1281, y:  0.1780, e4s: -0.0932, tw: "e4",  tb: "Nf6" },
+        { u: "philippians46",       r: 17, n: 1179, sw: 0.1952, x:  0.2178, y:  0.3998, e4s: -0.1225, tw: "d4",  tb: "g6"  },
+        { u: "faustinooro",         r: 18, n: 1133, sw: 0.0036, x: -0.2893, y: -0.0301, e4s: -0.1158, tw: "e4",  tb: "Nf6" },
+        { u: "mishanick",           r: 19, n: 1165, sw: 0.0000, x:  0.7490, y: -0.2275, e4s: -0.0123, tw: "d4",  tb: "c5"  },
+        { u: "sina-movahed",        r: 20, n: 1132, sw: 0.0053, x:  0.2459, y: -0.2939, e4s:  0.0271, tw: "d4",  tb: "Nf6" },
+      ];
+      const H2H = [
+        { a: "magnuscarlsen", b: "sina-movahed",  n: 88, aw: 57, d: 12, bw: 19, op: "e4" },
+        { a: "gurelediz",     b: "magnuscarlsen", n: 86, aw: 27, d: 15, bw: 44, op: "e4" },
+        { a: "gurelediz",     b: "hikaru",        n: 71, aw: 24, d: 12, bw: 35, op: "e4/b3" },
+        { a: "gmbrewchess",   b: "philippians46", n: 69, aw: 43, d: 19, bw: 7,  op: "d4" },
+        { a: "faustinooro",   b: "hikaru",        n: 59, aw: 12, d: 7,  bw: 40, op: "e4" },
+        { a: "denlaz",        b: "magnuscarlsen", n: 48, aw: 11, d: 14, bw: 23, op: "d4" },
+        { a: "firouzja2003",  b: "magnuscarlsen", n: 43, aw: 10, d: 12, bw: 21, op: "d4" },
+      ];
+
+      let activeTab = "pca";
+      const svg = document.getElementById("chart");
+      const legend = document.getElementById("legend");
+      const ns = "http://www.w3.org/2000/svg";
+      function el(tag, attrs = {}, text = null) {
+        const n = document.createElementNS(ns, tag);
+        for (const [k, v] of Object.entries(attrs)) n.setAttribute(k, String(v));
+        if (text !== null) n.textContent = text;
+        return n;
+      }
+      function tok(name, fb) {
+        return getComputedStyle(document.documentElement).getPropertyValue(name).trim() || fb;
+      }
+      function updateTabs() {
+        document.querySelectorAll(".tab-btn").forEach(btn => {
+          const on = btn.dataset.tab === activeTab;
+          btn.style.background = on ? "var(--primary)" : "transparent";
+          btn.style.color = on ? "var(--primary-foreground)" : "var(--muted-foreground)";
+          btn.style.border = on ? "1px solid var(--primary)" : "1px solid var(--card-border)";
+        });
+      }
+
+      function renderPCA() {
+        const fg = tok("--foreground", "#e5e7eb");
+        const muted = tok("--muted-foreground", "#9ca3af");
+        const grid = tok("--card-border", "#374151");
+        const cPure = tok("--chart-1", "#3b82f6");
+        const cMod = tok("--chart-2", "#10b981");
+        const cRebel = tok("--chart-3", "#f97316");
+
+        const pad = { l: 48, r: 28, t: 20, b: 36 };
+        const pw = 660 - pad.l - pad.r, ph = 295 - pad.t - pad.b;
+        const xOf = v => pad.l + ((v - (-0.68)) / (0.86 - (-0.68))) * pw;
+        const yOf = v => pad.t + ((0.47 - v) / (0.47 - (-0.42))) * ph;
+
+        svg.appendChild(el("line", { x1: xOf(0), y1: pad.t, x2: xOf(0), y2: pad.t + ph, stroke: grid, "stroke-dasharray": "4,4", "stroke-width": 1.2 }));
+        svg.appendChild(el("line", { x1: pad.l, y1: yOf(0), x2: pad.l + pw, y2: yOf(0), stroke: grid, "stroke-dasharray": "4,4", "stroke-width": 1.2 }));
+
+        svg.appendChild(el("text", { x: pad.l + 4, y: pad.t + ph + 24, fill: muted, "font-size": 11 }, "← e4 specialists"));
+        svg.appendChild(el("text", { x: pad.l + pw - 4, y: pad.t + ph + 24, "text-anchor": "end", fill: muted, "font-size": 11 }, "d4 specialists →"));
+        svg.appendChild(el("text", { x: pad.l + pw / 2, y: pad.t + ph + 24, "text-anchor": "middle", fill: muted, "font-size": 11, "font-family": "ui-monospace, monospace" }, "PC1 (47.8% var)"));
+        svg.appendChild(el("text", { x: pad.l + 4, y: pad.t + 12, fill: muted, "font-size": 11 }, "↑ ...g6 hypermodern"));
+        svg.appendChild(el("text", { x: pad.l + 4, y: pad.t + ph - 6, fill: muted, "font-size": 11 }, "↓ ...Nf6 / ...c5 classical"));
+
+        const labelOffsets = {
+          hikaru:              [ 0, -17, "middle", true],
+          magnuscarlsen:       [-10, 21, "middle", true],
+          gurelediz:           [ 12, -10, "start", false],
+          philippians46:       [ 12,  4, "start", false],
+          grischuk:            [ 10,  4, "start", true],
+          mishanick:           [-10, -8, "end",   false],
+          denlaz:              [ 10,  4, "start", false],
+          "sina-movahed":      [-10,  4, "end",   false],
+          firouzja2003:        [-10, -8, "end",   false],
+          faustinooro:         [-10,  14, "end",  false],
+          hansontwitch:        [-10, -9, "end",   false],
+          lyonbeast:           [-10, 14, "end",   false],
+          vi_pranav:           [ 10,  4, "start", false],
+          rpragchess:          [-10, -8, "end",   false],
+          konavets:            [ 10, 12, "start", false],
+        };
+        const shortName = u => ({
+          magnuscarlsen: "Magnus",
+          hikaru: "Hikaru",
+          firouzja2003: "Firouzja",
+          hansontwitch: "Hans",
+          polish_fighter3000: "Duda",
+          javokhir_sindarov05: "Sindarov",
+          lyonbeast: "MVL",
+          grischuk: "Grischuk",
+          rpragchess: "Pragg",
+          faustinooro: "Faustino",
+          "sina-movahed": "Sina",
+        }[u] || u);
+
+        PLAYERS.forEach(p => {
+          const cx = xOf(p.x), cy = yOf(p.y);
+          const rad = 4.5 + Math.sqrt(p.n / 3978) * 9.5;
+          const color = p.sw >= 0.15 ? cRebel : p.sw >= 0.04 ? cMod : cPure;
+          const isStar = p.u === "magnuscarlsen" || p.u === "hikaru";
+          svg.appendChild(el("circle", {
+            cx, cy, r: rad, fill: color, opacity: isStar ? 0.92 : 0.72,
+            stroke: isStar ? fg : "none", "stroke-width": isStar ? 2 : 0,
+          }));
+          if (labelOffsets[p.u]) {
+            const [dx, dy, anchor, bold] = labelOffsets[p.u];
+            svg.appendChild(el("text", {
+              x: cx + dx, y: cy + dy, "text-anchor": anchor,
+              fill: fg, "font-size": bold ? 11.5 : 10, "font-weight": bold ? "700" : "500",
+            }, shortName(p.u)));
+          }
+        });
+
+        legend.innerHTML = `
+          <div class="flex flex-wrap items-center gap-3.5">
+            <span class="inline-flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-full" style="background:var(--chart-1)"></span>Purist (&lt;4% sidelines)</span>
+            <span class="inline-flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-full" style="background:var(--chart-2)"></span>Balanced (4–15%)</span>
+            <span class="inline-flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-full" style="background:var(--chart-3)"></span>Rebel (&gt;15% b3/g3/etc.)</span>
+          </div>
+          <span>Dot size = real game count</span>
+        `;
+      }
+
+      function renderStreak() {
+        const fg = tok("--foreground", "#e5e7eb");
+        const muted = tok("--muted-foreground", "#9ca3af");
+        const grid = tok("--card-border", "#374151");
+        const cPos = tok("--chart-2", "#10b981");
+        const cNeg = tok("--chart-3", "#f97316");
+
+        const items = [...PLAYERS]
+          .filter(p => Math.abs(p.e4s) >= 0.08)
+          .sort((a, b) => a.e4s - b.e4s);
+
+        const pad = { l: 138, r: 58, t: 20, b: 34 };
+        const pw = 660 - pad.l - pad.r, ph = 295 - pad.t - pad.b;
+        const xOf = v => pad.l + ((v + 0.30) / 0.60) * pw;
+        const zeroX = xOf(0);
+
+        [-0.25, -0.10, 0, 0.10, 0.25].forEach(v => {
+          const x = xOf(v);
+          svg.appendChild(el("line", { x1: x, y1: pad.t, x2: x, y2: pad.t + ph, stroke: grid, "stroke-width": v === 0 ? 1.4 : 1, "stroke-dasharray": v === 0 ? "" : "3,4" }));
+          svg.appendChild(el("text", { x, y: pad.t + ph + 18, "text-anchor": "middle", fill: muted, "font-size": 11, "font-family": "ui-monospace, monospace" }, `${v > 0 ? "+" : ""}${Math.round(v * 100)}pp`));
+        });
+
+        const rowH = ph / items.length;
+        items.forEach((p, i) => {
+          const cy = pad.t + i * rowH + rowH / 2;
+          const bh = Math.min(14, rowH * 0.62);
+          const x1 = Math.min(zeroX, xOf(p.e4s)), x2 = Math.max(zeroX, xOf(p.e4s));
+          svg.appendChild(el("text", { x: pad.l - 10, y: cy + 4, "text-anchor": "end", fill: fg, "font-size": 11, "font-family": "ui-monospace, monospace" }, p.u));
+          svg.appendChild(el("rect", { x: x1, y: cy - bh / 2, width: Math.max(2, x2 - x1), height: bh, rx: 3, fill: p.e4s >= 0 ? cPos : cNeg, opacity: 0.88 }));
+          const lblX = p.e4s >= 0 ? x2 + 6 : x1 - 6;
+          svg.appendChild(el("text", { x: lblX, y: cy + 4, "text-anchor": p.e4s >= 0 ? "start" : "end", fill: fg, "font-size": 10.5, "font-family": "ui-monospace, monospace" }, `${p.e4s > 0 ? "+" : ""}${(p.e4s * 100).toFixed(1)}`));
+        });
+
+        legend.innerHTML = `
+          <span>Δ 1. e4 share: winning streak (≥2) minus losing streak (≤−1)</span>
+          <span>Orange = drops e4 when winning · Green = plays more e4</span>
+        `;
+      }
+
+      function renderH2H() {
+        const fg = tok("--foreground", "#e5e7eb");
+        const cA = tok("--chart-1", "#3b82f6");
+        const cD = tok("--muted-foreground", "#6b7280");
+        const cB = tok("--chart-3", "#f97316");
+
+        const pad = { l: 240, r: 96, t: 22, b: 22 };
+        const pw = 660 - pad.l - pad.r, ph = 295 - pad.t - pad.b;
+        const rowH = ph / H2H.length;
+
+        H2H.forEach((m, i) => {
+          const cy = pad.t + i * rowH + rowH / 2;
+          const bh = Math.min(20, rowH * 0.56);
+          const wa = (m.aw / m.n) * pw, wd = (m.d / m.n) * pw, wb = (m.bw / m.n) * pw;
+          svg.appendChild(el("text", { x: pad.l - 10, y: cy + 4, "text-anchor": "end", fill: fg, "font-size": 11.5, "font-family": "ui-monospace, monospace" }, `${m.a} vs ${m.b}`));
+          svg.appendChild(el("rect", { x: pad.l, y: cy - bh / 2, width: wa, height: bh, rx: 2, fill: cA, opacity: 0.9 }));
+          svg.appendChild(el("rect", { x: pad.l + wa, y: cy - bh / 2, width: wd, height: bh, fill: cD, opacity: 0.55 }));
+          svg.appendChild(el("rect", { x: pad.l + wa + wd, y: cy - bh / 2, width: wb, height: bh, rx: 2, fill: cB, opacity: 0.9 }));
+          svg.appendChild(el("text", { x: pad.l + pw + 8, y: cy + 4, fill: fg, "font-size": 11, "font-family": "ui-monospace, monospace" }, `${m.aw}-${m.d}-${m.bw} (${m.op})`));
+        });
+
+        legend.innerHTML = `
+          <div class="flex items-center gap-3.5">
+            <span class="inline-flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-sm" style="background:var(--chart-1)"></span>Player A wins</span>
+            <span class="inline-flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-sm" style="background:var(--muted-foreground)"></span>Draws</span>
+            <span class="inline-flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-sm" style="background:var(--chart-3)"></span>Player B wins</span>
+          </div>
+          <span>Real head-to-head games inside sample</span>
+        `;
+      }
+
+      function render() {
+        updateTabs();
+        while (svg.firstChild) svg.removeChild(svg.firstChild);
+        if (activeTab === "pca") renderPCA();
+        else if (activeTab === "streak") renderStreak();
+        else renderH2H();
+      }
+
+      document.querySelectorAll(".tab-btn").forEach(btn => {
+        btn.addEventListener("click", () => { activeTab = btn.dataset.tab; render(); });
+      });
+      window.addEventListener("themechange", render);
+      render();
+    })();
+  </script>
+</body>
+</html>

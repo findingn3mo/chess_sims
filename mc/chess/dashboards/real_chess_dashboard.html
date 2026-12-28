@@ -1,0 +1,209 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Real Chess.com Data — Magnus vs. Hikaru</title>
+  <script src="https://www.gstatic.com/antigravity/web/dev/tailwindcss.min.js"></script>
+</head>
+<body class="bg-[var(--background)] text-[var(--foreground)] antialiased m-0 p-4 sm:p-6">
+  <div class="max-w-5xl mx-auto space-y-5 min-w-0">
+    <!-- Header -->
+    <div class="flex flex-wrap items-end justify-between gap-3 border-b border-[var(--border)] pb-4">
+      <div class="space-y-1">
+        <div class="flex flex-wrap items-center gap-2">
+          <h1 class="text-xl font-semibold tracking-tight">Real Fitted Weights: Magnus Carlsen vs. Hikaru Nakamura</h1>
+          <span class="text-xs px-2 py-0.5 rounded-full border border-[var(--chart-2)] text-[var(--chart-2)] bg-[var(--card)]">Real Chess.com API data</span>
+        </div>
+        <p class="text-sm text-[var(--muted-foreground)]">
+          Fitted via L2-regularized multinomial logistic regression (<span class="font-mono">mc/chess/fit.py</span>) on 6,649 rated 2025–2026 Chess.com games. Chronological 75% train / 25% held-out test split.
+        </p>
+      </div>
+      <div class="flex items-center gap-2 text-xs">
+        <select id="sel-side" class="rounded-md bg-[var(--card)] border border-[var(--border)] px-2.5 py-1.5 text-[var(--foreground)]">
+          <option value="white">White Move 1 (n=3,338)</option>
+          <option value="black">Black Move 1 (n=3,311)</option>
+        </select>
+        <select id="sel-ctx" class="rounded-md bg-[var(--card)] border border-[var(--border)] px-2.5 py-1.5 text-[var(--foreground)]">
+          <option value="blitz_neutral" selected>Blitz · Neutral streak</option>
+          <option value="blitz_win3">Blitz · Winning streak (+3)</option>
+          <option value="blitz_lose2">Blitz · Losing streak (−2)</option>
+          <option value="bullet">Bullet · Neutral streak</option>
+        </select>
+      </div>
+    </div>
+
+    <!-- Held-out Evaluation Strip -->
+    <div id="eval-strip" class="grid grid-cols-2 lg:grid-cols-4 gap-3"></div>
+
+    <!-- Side-by-side Predicted Opening Distribution -->
+    <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+      <div class="bg-[var(--card)] border border-[var(--border)] rounded-xl p-4 space-y-3">
+        <div class="flex items-center justify-between">
+          <h2 class="text-sm font-semibold">Magnus Carlsen</h2>
+          <span id="mag-elo" class="text-xs font-mono text-[var(--muted-foreground)]">Blitz avg 3336 · W 70.8%</span>
+        </div>
+        <div id="mag-bars" class="space-y-2.5 text-xs"></div>
+      </div>
+
+      <div class="bg-[var(--card)] border border-[var(--border)] rounded-xl p-4 space-y-3">
+        <div class="flex items-center justify-between">
+          <h2 class="text-sm font-semibold">Hikaru Nakamura</h2>
+          <span id="hik-elo" class="text-xs font-mono text-[var(--muted-foreground)]">Blitz avg 3432 · W 81.2%</span>
+        </div>
+        <div id="hik-bars" class="space-y-2.5 text-xs"></div>
+      </div>
+    </div>
+
+    <!-- Learned Feature Weights Heatmap Table -->
+    <div class="bg-[var(--card)] border border-[var(--border)] rounded-xl p-4 space-y-3 overflow-x-auto">
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <h2 class="text-sm font-semibold">Fitted Log-Odds Weights (real signal learned from games)</h2>
+        <span class="text-xs text-[var(--muted-foreground)]">Positive = boosts move · Negative = suppresses move</span>
+      </div>
+      <table id="weights-table" class="w-full text-xs font-mono border-collapse"></table>
+    </div>
+  </div>
+
+  <script>
+    (() => {
+      // Exact measured output from .local/chess/fitted_summary.json
+      const DATA = {
+        white: {
+          eval: {
+            n_train: 2503, n_test: 835,
+            uniform_ll: 1.7918,
+            global_ll: 1.5614, global_acc: 40.2,
+            player_ll: 1.4542, player_acc: 44.3,
+            full_ll: 1.3759, full_acc: 50.3,
+          },
+          moves: ["e4", "d4", "b3", "c4", "Nf3", "Other"],
+          magnus: {
+            blitz_neutral: { e4: 42.9, d4: 39.2, b3: 0.4, c4: 11.9, Nf3: 2.6, Other: 2.9 },
+            blitz_win3:    { e4: 40.5, d4: 39.7, b3: 0.7, c4: 12.7, Nf3: 3.4, Other: 2.9 },
+            blitz_lose2:   { e4: 44.5, d4: 38.8, b3: 0.3, c4: 11.4, Nf3: 2.2, Other: 2.9 },
+            bullet:        { e4: 53.0, d4: 36.0, b3: 0.1, c4: 2.2,  Nf3: 5.2, Other: 3.4 },
+          },
+          hikaru: {
+            blitz_neutral: { e4: 61.2, d4: 22.7, b3: 2.1, c4: 13.1, Nf3: 0.4, Other: 0.6 },
+            blitz_win3:    { e4: 58.1, d4: 23.1, b3: 3.7, c4: 14.0, Nf3: 0.5, Other: 0.6 },
+            blitz_lose2:   { e4: 63.0, d4: 22.3, b3: 1.4, c4: 12.4, Nf3: 0.3, Other: 0.6 },
+            bullet:        { e4: 74.8, d4: 20.6, b3: 0.7, c4: 2.4,  Nf3: 0.8, Other: 0.7 },
+          },
+          weights: {
+            e4:    { is_magnus: -0.68, is_bullet:  0.51, is_rapid: -0.09, streak_div3: -0.20, elo_diff_200: -0.36 },
+            d4:    { is_magnus:  0.22, is_bullet:  0.21, is_rapid:  0.36, streak_div3: -0.13, elo_diff_200: -0.27 },
+            b3:    { is_magnus: -1.94, is_bullet: -0.78, is_rapid:  0.08, streak_div3:  0.43, elo_diff_200:  0.63 },
+            c4:    { is_magnus: -0.42, is_bullet: -1.39, is_rapid: -0.33, streak_div3: -0.08, elo_diff_200: -0.33 },
+            Nf3:   { is_magnus:  1.59, is_bullet:  0.98, is_rapid:  0.18, streak_div3:  0.11, elo_diff_200:  0.03 },
+            Other: { is_magnus:  1.24, is_bullet:  0.47, is_rapid: -0.20, streak_div3: -0.14, elo_diff_200:  0.29 },
+          },
+        },
+        black: {
+          eval: {
+            n_train: 2483, n_test: 828,
+            uniform_ll: 1.7918,
+            global_ll: 1.6630, global_acc: 40.6,
+            player_ll: 1.5625, player_acc: 40.9,
+            full_ll: 1.4538, full_acc: 42.0,
+          },
+          moves: ["g6", "c5", "d5", "Nf6", "e5", "Other"],
+          magnus: {
+            blitz_neutral: { g6: 2.7, c5: 23.8, d5: 12.7, Nf6: 23.6, e5: 18.0, Other: 19.1 },
+            blitz_win3:    { g6: 3.6, c5: 24.6, d5: 8.6,  Nf6: 24.6, e5: 20.2, Other: 18.4 },
+            blitz_lose2:   { g6: 2.2, c5: 22.9, d5: 16.2, Nf6: 22.7, e5: 16.5, Other: 19.4 },
+            bullet:        { g6: 13.9, c5: 9.9, d5: 22.4, Nf6: 23.7, e5: 8.7,  Other: 21.5 },
+          },
+          hikaru: {
+            blitz_neutral: { g6: 4.8, c5: 20.9, d5: 19.3, Nf6: 18.2, e5: 31.6, Other: 5.2 },
+            blitz_win3:    { g6: 6.4, c5: 21.6, d5: 13.0, Nf6: 18.8, e5: 35.2, Other: 5.0 },
+            blitz_lose2:   { g6: 3.9, c5: 20.1, d5: 24.6, Nf6: 17.4, e5: 28.8, Other: 5.2 },
+            bullet:        { g6: 23.1, c5: 8.2, d5: 32.0, Nf6: 17.1, e5: 14.3, Other: 5.5 },
+          },
+          weights: {
+            g6:    { is_magnus: -0.60, is_bullet:  1.52, is_rapid: -0.69, streak_div3:  0.29, elo_diff_200:  0.65 },
+            c5:    { is_magnus:  0.10, is_bullet: -1.00, is_rapid: -0.53, streak_div3:  0.03, elo_diff_200:  0.18 },
+            d5:    { is_magnus: -0.45, is_bullet:  0.45, is_rapid:  0.81, streak_div3: -0.40, elo_diff_200:  0.07 },
+            Nf6:   { is_magnus:  0.24, is_bullet: -0.12, is_rapid:  0.54, streak_div3:  0.03, elo_diff_200: -0.24 },
+            e5:    { is_magnus: -0.59, is_bullet: -0.85, is_rapid:  0.48, streak_div3:  0.10, elo_diff_200: -0.89 },
+            Other: { is_magnus:  1.28, is_bullet:  0.00, is_rapid: -0.60, streak_div3: -0.05, elo_diff_200:  0.23 },
+          },
+        },
+      };
+      const COLS = ["is_magnus", "is_bullet", "is_rapid", "streak_div3", "elo_diff_200"];
+      const COL_LABEL = {
+        is_magnus: "Magnus vs Hikaru",
+        is_bullet: "Bullet shift",
+        is_rapid: "Rapid shift",
+        streak_div3: "Win streak (+3)",
+        elo_diff_200: "+200 Elo diff",
+      };
+
+      function renderBars(elId, probs, color) {
+        const el = document.getElementById(elId);
+        const sorted = Object.entries(probs).sort((a, b) => b[1] - a[1]);
+        el.innerHTML = sorted.map(([m, p]) => `
+          <div class="space-y-1">
+            <div class="flex items-center justify-between">
+              <span class="font-mono font-semibold text-[var(--foreground)]">${m}</span>
+              <span class="font-mono tabular-nums">${p.toFixed(1)}%</span>
+            </div>
+            <div class="h-2.5 rounded-full bg-[var(--background)] border border-[var(--border)] overflow-hidden">
+              <div class="h-full rounded-full transition-all duration-300" style="width:${Math.max(1, p)}%; background:${color};"></div>
+            </div>
+          </div>
+        `).join("");
+      }
+
+      function render() {
+        const side = document.getElementById("sel-side").value;
+        const ctx = document.getElementById("sel-ctx").value;
+        const d = DATA[side];
+        const e = d.eval;
+
+        document.getElementById("eval-strip").innerHTML = [
+          { lbl: "Uniform baseline", val: `${e.uniform_ll.toFixed(3)} LL`, sub: "16.7% random" },
+          { lbl: "Global frequency", val: `${e.global_ll.toFixed(3)} LL`, sub: `${e.global_acc}% held-out acc` },
+          { lbl: "Player-only model", val: `${e.player_ll.toFixed(3)} LL`, sub: `${e.player_acc}% held-out acc` },
+          { lbl: "Full trait + context", val: `${e.full_ll.toFixed(3)} LL`, sub: `${e.full_acc}% held-out acc`, hi: true },
+        ].map(k => `
+          <div class="bg-[var(--card)] border ${k.hi ? "border-[var(--primary)]" : "border-[var(--border)]"} rounded-xl p-3">
+            <div class="text-xs text-[var(--muted-foreground)]">${k.lbl}</div>
+            <div class="text-base font-mono font-bold tabular-nums mt-0.5">${k.val}</div>
+            <div class="text-xs text-[var(--muted-foreground)] mt-0.5">${k.sub}</div>
+          </div>
+        `).join("");
+
+        renderBars("mag-bars", d.magnus[ctx], "var(--chart-1)");
+        renderBars("hik-bars", d.hikaru[ctx], "var(--chart-3)");
+
+        const tbl = document.getElementById("weights-table");
+        tbl.innerHTML = `
+          <thead>
+            <tr class="border-b border-[var(--border)] text-[var(--muted-foreground)]">
+              <th class="text-left py-2 pr-3 font-medium">Move</th>
+              ${COLS.map(c => `<th class="text-right py-2 px-2 font-medium whitespace-nowrap">${COL_LABEL[c]}</th>`).join("")}
+            </tr>
+          </thead>
+          <tbody>
+            ${d.moves.map(m => `
+              <tr class="border-b border-[var(--border)] last:border-0">
+                <td class="py-2 pr-3 font-bold text-[var(--foreground)]">${m}</td>
+                ${COLS.map(c => {
+                  const v = d.weights[m][c];
+                  const col = v >= 0.4 ? "var(--chart-2)" : v <= -0.4 ? "var(--chart-3)" : "var(--muted-foreground)";
+                  return `<td class="text-right py-2 px-2 tabular-nums" style="color:${col}; font-weight:${Math.abs(v) >= 0.4 ? "700" : "400"};">${v >= 0 ? "+" : ""}${v.toFixed(2)}</td>`;
+                }).join("")}
+              </tr>
+            `).join("")}
+          </tbody>
+        `;
+      }
+
+      document.getElementById("sel-side").addEventListener("change", render);
+      document.getElementById("sel-ctx").addEventListener("change", render);
+      render();
+    })();
+  </script>
+</body>
+</html>

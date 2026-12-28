@@ -1,0 +1,236 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Top-20 Chess.com Matchup Explorer</title>
+  <script src="https://www.gstatic.com/antigravity/web/dev/tailwindcss.min.js"></script>
+</head>
+<body class="bg-[var(--background)] text-[var(--foreground)] antialiased m-0 p-4 sm:p-6">
+  <div class="max-w-6xl mx-auto space-y-5 min-w-0">
+    <!-- Header -->
+    <div class="flex flex-wrap items-end justify-between gap-3 border-b border-[var(--border)] pb-4">
+      <div class="space-y-1">
+        <div class="flex flex-wrap items-center gap-2">
+          <h1 class="text-xl font-semibold tracking-tight">Top-20 Chess.com Matchup &amp; Reaction Explorer</h1>
+          <span class="text-xs px-2 py-0.5 rounded-full border border-[var(--chart-2)] text-[var(--chart-2)] bg-[var(--card)]">19,899 real games</span>
+        </div>
+        <p class="text-sm text-[var(--muted-foreground)]">
+          Pick any two GMs from the live Chess.com Top-20 Blitz leaderboard (<span class="font-mono">nihalsarin</span> excluded due to 404). Every probability and game count comes directly from <span class="font-mono">mc/chess/top20.py</span>.
+        </p>
+      </div>
+      <div class="text-xs font-mono text-[var(--muted-foreground)]">1,349 real H2H games</div>
+    </div>
+
+    <!-- Held-out Benchmark Strip -->
+    <div class="grid grid-cols-2 lg:grid-cols-4 gap-3">
+      <div class="bg-[var(--card)] border border-[var(--border)] rounded-xl p-3">
+        <div class="text-xs text-[var(--muted-foreground)]">White M1 · Global avg</div>
+        <div class="text-base font-mono font-bold mt-0.5">43.7% <span class="text-xs font-normal text-[var(--muted-foreground)]">(1.472 LL)</span></div>
+      </div>
+      <div class="bg-[var(--card)] border border-[var(--primary)] rounded-xl p-3">
+        <div class="text-xs text-[var(--muted-foreground)]">White M1 · Full model</div>
+        <div class="text-base font-mono font-bold mt-0.5">51.4% <span class="text-xs font-normal text-[var(--muted-foreground)]">(1.189 LL)</span></div>
+      </div>
+      <div class="bg-[var(--card)] border border-[var(--border)] rounded-xl p-3">
+        <div class="text-xs text-[var(--muted-foreground)]">Black M1 · Global avg</div>
+        <div class="text-base font-mono font-bold mt-0.5">22.5% <span class="text-xs font-normal text-[var(--muted-foreground)]">(1.890 LL)</span></div>
+      </div>
+      <div class="bg-[var(--card)] border border-[var(--primary)] rounded-xl p-3">
+        <div class="text-xs text-[var(--muted-foreground)]">Black M1 · Full model</div>
+        <div class="text-base font-mono font-bold mt-0.5">35.9% <span class="text-xs font-normal text-[var(--muted-foreground)]">(1.623 LL)</span></div>
+      </div>
+    </div>
+
+    <!-- Matchup Picker -->
+    <div class="bg-[var(--card)] border border-[var(--border)] rounded-xl p-4 grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs">
+      <label class="space-y-1 block">
+        <span class="text-[var(--muted-foreground)] font-medium">White Player</span>
+        <select id="sel-white" class="w-full rounded-md bg-[var(--background)] border border-[var(--border)] px-2.5 py-1.5 text-[var(--foreground)]"></select>
+      </label>
+      <label class="space-y-1 block">
+        <span class="text-[var(--muted-foreground)] font-medium">Black Player</span>
+        <select id="sel-black" class="w-full rounded-md bg-[var(--background)] border border-[var(--border)] px-2.5 py-1.5 text-[var(--foreground)]"></select>
+      </label>
+      <label class="space-y-1 block">
+        <span class="text-[var(--muted-foreground)] font-medium">Time Control</span>
+        <select id="sel-tc" class="w-full rounded-md bg-[var(--background)] border border-[var(--border)] px-2.5 py-1.5 text-[var(--foreground)]">
+          <option value="blitz" selected>Blitz</option>
+          <option value="bullet">Bullet</option>
+        </select>
+      </label>
+    </div>
+
+    <!-- Real H2H Banner -->
+    <div id="h2h-banner" class="bg-[var(--card)] border border-[var(--border)] rounded-xl p-3.5 text-xs flex flex-wrap items-center justify-between gap-3"></div>
+
+    <!-- 3-Ply Interactive House of Cards -->
+    <div class="grid grid-cols-1 md:grid-cols-3 gap-4 items-start">
+      <div class="bg-[var(--card)] border border-[var(--border)] rounded-xl p-3.5 space-y-2.5">
+        <div class="flex items-center justify-between border-b border-[var(--border)] pb-2">
+          <h2 id="h1" class="text-xs font-semibold uppercase tracking-wide text-[var(--muted-foreground)]">Ply 1 · White M1</h2>
+          <span class="text-xs font-mono text-[var(--muted-foreground)]">fitted odds</span>
+        </div>
+        <div id="c1" class="space-y-2"></div>
+      </div>
+
+      <div class="bg-[var(--card)] border border-[var(--border)] rounded-xl p-3.5 space-y-2.5">
+        <div class="flex items-center justify-between border-b border-[var(--border)] pb-2">
+          <h2 id="h2" class="text-xs font-semibold uppercase tracking-wide text-[var(--muted-foreground)]">Ply 2 · Black Reply</h2>
+          <span id="sub2" class="text-xs font-mono text-[var(--muted-foreground)]"></span>
+        </div>
+        <div id="c2" class="space-y-2"></div>
+      </div>
+
+      <div class="bg-[var(--card)] border border-[var(--border)] rounded-xl p-3.5 space-y-2.5">
+        <div class="flex items-center justify-between border-b border-[var(--border)] pb-2">
+          <h2 id="h3" class="text-xs font-semibold uppercase tracking-wide text-[var(--muted-foreground)]">Ply 3 · White M2</h2>
+          <span id="sub3" class="text-xs font-mono text-[var(--muted-foreground)]"></span>
+        </div>
+        <div id="c3" class="space-y-2"></div>
+      </div>
+    </div>
+
+    <!-- Roster Summary Table -->
+    <div class="bg-[var(--card)] border border-[var(--border)] rounded-xl p-4 space-y-3 overflow-x-auto">
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <h2 class="text-sm font-semibold">All 19 Players — Real Opening DNA &amp; Streak Reactivity</h2>
+        <span class="text-xs text-[var(--muted-foreground)]">Click any row to set as White</span>
+      </div>
+      <table id="roster-table" class="w-full text-xs font-mono border-collapse"></table>
+    </div>
+  </div>
+
+  <script>
+    (() => {
+      const DATA = {"players": [{"username": "hikaru", "display": "Hikaru Nakamura", "title": "GM", "rank": 2, "games": 3978, "avg_blitz_elo": 3432, "win_rate": 0.812, "draw_rate": 0.0706, "sideline_rate_w": 0.2231, "top_w": [["e4", 1019], ["b3", 413]], "top_b": [["g6", 848], ["c5", 359]], "e4_win_minus_lose": -0.2512}, {"username": "denlaz", "display": "Denis Lazavik", "title": "GM", "rank": 3, "games": 758, "avg_blitz_elo": 3277, "win_rate": 0.6253, "draw_rate": 0.2098, "sideline_rate_w": 0.0, "top_w": [["d4", 210], ["e4", 88]], "top_b": [["Nf6", 163], ["c5", 89]], "e4_win_minus_lose": -0.0966}, {"username": "firouzja2003", "display": "Alireza Firouzja", "title": "GM", "rank": 4, "games": 739, "avg_blitz_elo": 3322, "win_rate": 0.6035, "draw_rate": 0.1367, "sideline_rate_w": 0.0456, "top_w": [["e4", 243], ["d4", 104]], "top_b": [["c6", 74], ["Nf6", 69]], "e4_win_minus_lose": 0.1083}, {"username": "hansontwitch", "display": "Hans Niemann", "title": "GM", "rank": 5, "games": 256, "avg_blitz_elo": 3264, "win_rate": 0.6211, "draw_rate": 0.1328, "sideline_rate_w": 0.0076, "top_w": [["e4", 95], ["d4", 17]], "top_b": [["Nf6", 47], ["e5", 29]], "e4_win_minus_lose": 0.1864}, {"username": "gurelediz", "display": "Ediz Gürel", "title": "GM", "rank": 6, "games": 1188, "avg_blitz_elo": 3302, "win_rate": 0.6077, "draw_rate": 0.1035, "sideline_rate_w": 0.2328, "top_w": [["d4", 224], ["e4", 175]], "top_b": [["Nf6", 145], ["c5", 107]], "e4_win_minus_lose": -0.1035}, {"username": "gmbrewchess", "display": "Brewington Hardaway", "title": "GM", "rank": 7, "games": 1118, "avg_blitz_elo": 3201, "win_rate": 0.6467, "draw_rate": 0.1252, "sideline_rate_w": 0.0751, "top_w": [["e4", 275], ["d4", 174]], "top_b": [["e5", 154], ["Nf6", 97]], "e4_win_minus_lose": -0.0045}, {"username": "vi_pranav", "display": "Pranav V", "title": "GM", "rank": 8, "games": 1151, "avg_blitz_elo": 3240, "win_rate": 0.5812, "draw_rate": 0.1086, "sideline_rate_w": 0.0262, "top_w": [["Nf3", 244], ["e4", 188]], "top_b": [["Nf6", 142], ["e5", 138]], "e4_win_minus_lose": 0.0407}, {"username": "polish_fighter3000", "display": "Jan-Krzysztof Duda", "title": "GM", "rank": 9, "games": 701, "avg_blitz_elo": 3301, "win_rate": 0.6933, "draw_rate": 0.107, "sideline_rate_w": 0.0859, "top_w": [["d4", 167], ["e4", 133]], "top_b": [["Nf6", 72], ["c5", 69]], "e4_win_minus_lose": 0.0247}, {"username": "konavets", "display": "Sam Sevian", "title": "GM", "rank": 10, "games": 857, "avg_blitz_elo": 3221, "win_rate": 0.6744, "draw_rate": 0.0782, "sideline_rate_w": 0.014, "top_w": [["e4", 250], ["d4", 148]], "top_b": [["Nf6", 167], ["e5", 112]], "e4_win_minus_lose": -0.1861}, {"username": "grischuk", "display": "Alexander Grischuk", "title": "GM", "rank": 11, "games": 510, "avg_blitz_elo": 3214, "win_rate": 0.6392, "draw_rate": 0.1941, "sideline_rate_w": 0.0, "top_w": [["e4", 259]], "top_b": [["Nf6", 125], ["c5", 107]], "e4_win_minus_lose": 0.0}, {"username": "lyonbeast", "display": "Maxime Vachier-Lagrave", "title": "GM", "rank": 12, "games": 575, "avg_blitz_elo": 3269, "win_rate": 0.6557, "draw_rate": 0.1096, "sideline_rate_w": 0.0276, "top_w": [["e4", 179], ["d4", 64]], "top_b": [["Nf6", 100], ["c5", 65]], "e4_win_minus_lose": 0.2451}, {"username": "javokhir_sindarov05", "display": "Javokhir Sindarov", "title": "GM", "rank": 13, "games": 289, "avg_blitz_elo": 3231, "win_rate": 0.6194, "draw_rate": 0.1073, "sideline_rate_w": 0.028, "top_w": [["Nf3", 74], ["e4", 58]], "top_b": [["Nf6", 57], ["e5", 35]], "e4_win_minus_lose": 0.1472}, {"username": "magnuscarlsen", "display": "Magnus Carlsen", "title": "GM", "rank": 14, "games": 2671, "avg_blitz_elo": 3336, "win_rate": 0.7083, "draw_rate": 0.106, "sideline_rate_w": 0.0777, "top_w": [["d4", 534], ["e4", 495]], "top_b": [["c5", 323], ["Nf6", 234]], "e4_win_minus_lose": -0.0292}, {"username": "chesswarrior7197", "display": "Nodirbek Abdusattorov", "title": "GM", "rank": 15, "games": 279, "avg_blitz_elo": 3254, "win_rate": 0.4839, "draw_rate": 0.1613, "sideline_rate_w": 0.0709, "top_w": [["e4", 99], ["d4", 25]], "top_b": [["d5", 37], ["Nf6", 37]], "e4_win_minus_lose": -0.0958}, {"username": "rpragchess", "display": "Praggnanandhaa Rameshbabu", "title": "GM", "rank": 16, "games": 220, "avg_blitz_elo": 3279, "win_rate": 0.5727, "draw_rate": 0.1091, "sideline_rate_w": 0.0909, "top_w": [["e4", 56], ["Nf3", 21]], "top_b": [["Nf6", 26], ["c6", 21]], "e4_win_minus_lose": -0.0932}, {"username": "philippians46", "display": "Andy Woodward", "title": "GM", "rank": 17, "games": 1179, "avg_blitz_elo": 3213, "win_rate": 0.7031, "draw_rate": 0.0662, "sideline_rate_w": 0.1952, "top_w": [["d4", 176], ["c4", 167]], "top_b": [["g6", 196], ["d5", 113]], "e4_win_minus_lose": -0.1225}, {"username": "faustinooro", "display": "Faustino Oro", "title": "GM", "rank": 18, "games": 1133, "avg_blitz_elo": 3245, "win_rate": 0.6646, "draw_rate": 0.0803, "sideline_rate_w": 0.0036, "top_w": [["e4", 369], ["Nf3", 117]], "top_b": [["Nf6", 223], ["e5", 114]], "e4_win_minus_lose": -0.1158}, {"username": "mishanick", "display": "Aleksei Sarana", "title": "GM", "rank": 19, "games": 1165, "avg_blitz_elo": 3241, "win_rate": 0.6275, "draw_rate": 0.0996, "sideline_rate_w": 0.0, "top_w": [["d4", 531], ["c4", 29]], "top_b": [["c5", 210], ["Nf6", 194]], "e4_win_minus_lose": -0.0123}, {"username": "sina-movahed", "display": "Sina Movahed", "title": "GM", "rank": 20, "games": 1132, "avg_blitz_elo": 3290, "win_rate": 0.6511, "draw_rate": 0.0822, "sideline_rate_w": 0.0053, "top_w": [["d4", 326], ["e4", 225]], "top_b": [["Nf6", 255], ["c5", 171]], "e4_win_minus_lose": 0.0271}], "h2h": [{"a": "magnuscarlsen", "b": "sina-movahed", "a_win": 57, "draw": 12, "b_win": 19, "n": 88, "top_openings": [["e4", 60], ["d4", 21], ["c4", 4]]}, {"a": "gurelediz", "b": "magnuscarlsen", "a_win": 27, "draw": 15, "b_win": 44, "n": 86, "top_openings": [["e4", 43], ["d4", 20], ["Nf3", 12]]}, {"a": "gurelediz", "b": "hikaru", "a_win": 24, "draw": 12, "b_win": 35, "n": 71, "top_openings": [["e4", 37], ["b3", 16], ["d4", 15]]}, {"a": "gmbrewchess", "b": "philippians46", "a_win": 43, "draw": 19, "b_win": 7, "n": 69, "top_openings": [["d4", 22], ["Nf3", 12], ["c4", 9]]}, {"a": "faustinooro", "b": "hikaru", "a_win": 12, "draw": 7, "b_win": 40, "n": 59, "top_openings": [["e4", 47], ["d4", 5], ["Nf3", 4]]}, {"a": "denlaz", "b": "magnuscarlsen", "a_win": 11, "draw": 14, "b_win": 23, "n": 48, "top_openings": [["d4", 19], ["e4", 18], ["c4", 8]]}, {"a": "firouzja2003", "b": "magnuscarlsen", "a_win": 10, "draw": 12, "b_win": 21, "n": 43, "top_openings": [["d4", 28], ["e4", 13], ["e3", 1]]}, {"a": "firouzja2003", "b": "gurelediz", "a_win": 23, "draw": 6, "b_win": 11, "n": 40, "top_openings": [["e4", 30], ["d4", 7], ["b3", 2]]}, {"a": "magnuscarlsen", "b": "vi_pranav", "a_win": 27, "draw": 2, "b_win": 8, "n": 37, "top_openings": [["e4", 25], ["d4", 9], ["c4", 2]]}, {"a": "magnuscarlsen", "b": "mishanick", "a_win": 17, "draw": 5, "b_win": 11, "n": 33, "top_openings": [["d4", 22], ["e4", 7], ["c4", 4]]}, {"a": "hikaru", "b": "sina-movahed", "a_win": 22, "draw": 3, "b_win": 6, "n": 31, "top_openings": [["e4", 19], ["d4", 9], ["b3", 1]]}, {"a": "hikaru", "b": "magnuscarlsen", "a_win": 9, "draw": 8, "b_win": 12, "n": 29, "top_openings": [["e4", 14], ["d4", 10], ["b3", 2]]}, {"a": "sina-movahed", "b": "vi_pranav", "a_win": 16, "draw": 3, "b_win": 7, "n": 26, "top_openings": [["d4", 14], ["e4", 7], ["Nf3", 3]]}, {"a": "chesswarrior7197", "b": "magnuscarlsen", "a_win": 8, "draw": 8, "b_win": 10, "n": 26, "top_openings": [["e4", 18], ["d4", 6], ["c4", 1]]}, {"a": "chesswarrior7197", "b": "sina-movahed", "a_win": 15, "draw": 3, "b_win": 8, "n": 26, "top_openings": [["e4", 20], ["d4", 5], ["c4", 1]]}, {"a": "gurelediz", "b": "vi_pranav", "a_win": 10, "draw": 5, "b_win": 10, "n": 25, "top_openings": [["d4", 11], ["e4", 10], ["Nf3", 3]]}, {"a": "faustinooro", "b": "sina-movahed", "a_win": 12, "draw": 1, "b_win": 12, "n": 25, "top_openings": [["e4", 18], ["d4", 6], ["Nf3", 1]]}, {"a": "firouzja2003", "b": "vi_pranav", "a_win": 8, "draw": 9, "b_win": 7, "n": 24, "top_openings": [["e4", 16], ["d4", 7], ["Nf3", 1]]}, {"a": "firouzja2003", "b": "sina-movahed", "a_win": 12, "draw": 1, "b_win": 9, "n": 22, "top_openings": [["d4", 11], ["e4", 11]]}, {"a": "firouzja2003", "b": "javokhir_sindarov05", "a_win": 5, "draw": 6, "b_win": 11, "n": 22, "top_openings": [["e4", 15], ["Nf3", 5], ["d4", 2]]}, {"a": "rpragchess", "b": "sina-movahed", "a_win": 14, "draw": 0, "b_win": 8, "n": 22, "top_openings": [["e4", 12], ["d4", 7], ["Nf3", 3]]}, {"a": "denlaz", "b": "rpragchess", "a_win": 11, "draw": 6, "b_win": 4, "n": 21, "top_openings": [["d4", 12], ["e4", 6], ["Nf3", 2]]}, {"a": "magnuscarlsen", "b": "polish_fighter3000", "a_win": 8, "draw": 6, "b_win": 7, "n": 21, "top_openings": [["e4", 10], ["d4", 6], ["Nf3", 3]]}, {"a": "javokhir_sindarov05", "b": "magnuscarlsen", "a_win": 6, "draw": 2, "b_win": 13, "n": 21, "top_openings": [["e4", 16], ["d4", 4], ["c4", 1]]}, {"a": "hikaru", "b": "vi_pranav", "a_win": 14, "draw": 1, "b_win": 4, "n": 19, "top_openings": [["e4", 10], ["Nf3", 6], ["d4", 3]]}], "fit_w": {"per_player_blitz": {"hikaru": {"e4": 0.659, "d4": 0.1804, "Nf3": 0.0045, "b3": 0.062, "c4": 0.0807, "g3": 0.0015, "Other": 0.0119}, "denlaz": {"e4": 0.1411, "d4": 0.639, "Nf3": 0.1304, "b3": 0.0051, "c4": 0.0754, "g3": 0.0021, "Other": 0.0069}, "firouzja2003": {"e4": 0.7103, "d4": 0.2396, "Nf3": 0.0065, "b3": 0.0088, "c4": 0.0111, "g3": 0.0014, "Other": 0.0223}, "hansontwitch": {"e4": 0.6986, "d4": 0.133, "Nf3": 0.0325, "b3": 0.0094, "c4": 0.114, "g3": 0.0025, "Other": 0.0099}, "gurelediz": {"e4": 0.3843, "d4": 0.3434, "Nf3": 0.0111, "b3": 0.1515, "c4": 0.0931, "g3": 0.0028, "Other": 0.0138}, "gmbrewchess": {"e4": 0.4899, "d4": 0.3476, "Nf3": 0.0895, "b3": 0.0113, "c4": 0.0127, "g3": 0.0151, "Other": 0.034}, "vi_pranav": {"e4": 0.4533, "d4": 0.2501, "Nf3": 0.2474, "b3": 0.0109, "c4": 0.0238, "g3": 0.0035, "Other": 0.011}, "polish_fighter3000": {"e4": 0.4258, "d4": 0.4412, "Nf3": 0.0482, "b3": 0.0258, "c4": 0.0333, "g3": 0.0026, "Other": 0.0231}, "konavets": {"e4": 0.6499, "d4": 0.2858, "Nf3": 0.0138, "b3": 0.0039, "c4": 0.0328, "g3": 0.0014, "Other": 0.0124}, "grischuk": {"e4": 0.9719, "d4": 0.0144, "Nf3": 0.0039, "b3": 0.0018, "c4": 0.0054, "g3": 0.0005, "Other": 0.0022}, "lyonbeast": {"e4": 0.6634, "d4": 0.2077, "Nf3": 0.0352, "b3": 0.01, "c4": 0.0699, "g3": 0.0035, "Other": 0.0103}, "javokhir_sindarov05": {"e4": 0.6566, "d4": 0.0622, "Nf3": 0.2116, "b3": 0.02, "c4": 0.0345, "g3": 0.0026, "Other": 0.0126}, "magnuscarlsen": {"e4": 0.4503, "d4": 0.3582, "Nf3": 0.0339, "b3": 0.009, "c4": 0.099, "g3": 0.0121, "Other": 0.0375}, "chesswarrior7197": {"e4": 0.7144, "d4": 0.153, "Nf3": 0.0276, "b3": 0.012, "c4": 0.0376, "g3": 0.0027, "Other": 0.0527}, "rpragchess": {"e4": 0.5558, "d4": 0.2014, "Nf3": 0.11, "b3": 0.0332, "c4": 0.0562, "g3": 0.0055, "Other": 0.0377}, "philippians46": {"e4": 0.3083, "d4": 0.2668, "Nf3": 0.0057, "b3": 0.0748, "c4": 0.279, "g3": 0.0042, "Other": 0.0612}, "faustinooro": {"e4": 0.7607, "d4": 0.118, "Nf3": 0.0734, "b3": 0.0037, "c4": 0.0379, "g3": 0.0013, "Other": 0.005}, "mishanick": {"e4": 0.0683, "d4": 0.8668, "Nf3": 0.0053, "b3": 0.0026, "c4": 0.0526, "g3": 0.0009, "Other": 0.0034}, "sina-movahed": {"e4": 0.3452, "d4": 0.6287, "Nf3": 0.0073, "b3": 0.0028, "c4": 0.0086, "g3": 0.001, "Other": 0.0066}}, "per_player_bullet": {"hikaru": {"e4": 0.6707, "d4": 0.2075, "Nf3": 0.0189, "b3": 0.0405, "c4": 0.0493, "g3": 0.0048, "Other": 0.0083}, "denlaz": {"e4": 0.0963, "d4": 0.4929, "Nf3": 0.37, "b3": 0.0022, "c4": 0.0309, "g3": 0.0044, "Other": 0.0032}, "firouzja2003": {"e4": 0.683, "d4": 0.2603, "Nf3": 0.0261, "b3": 0.0054, "c4": 0.0064, "g3": 0.004, "Other": 0.0147}, "hansontwitch": {"e4": 0.6511, "d4": 0.1401, "Nf3": 0.1261, "b3": 0.0056, "c4": 0.0638, "g3": 0.007, "Other": 0.0063}, "gurelediz": {"e4": 0.3883, "d4": 0.3921, "Nf3": 0.0467, "b3": 0.0982, "c4": 0.0565, "g3": 0.0086, "Other": 0.0095}, "gmbrewchess": {"e4": 0.366, "d4": 0.2934, "Nf3": 0.2779, "b3": 0.0054, "c4": 0.0057, "g3": 0.0343, "Other": 0.0174}, "vi_pranav": {"e4": 0.2512, "d4": 0.1567, "Nf3": 0.5703, "b3": 0.0039, "c4": 0.0079, "g3": 0.0058, "Other": 0.0042}, "polish_fighter3000": {"e4": 0.3593, "d4": 0.4207, "Nf3": 0.1691, "b3": 0.014, "c4": 0.0169, "g3": 0.0067, "Other": 0.0134}, "konavets": {"e4": 0.6102, "d4": 0.3032, "Nf3": 0.0538, "b3": 0.0023, "c4": 0.0185, "g3": 0.004, "Other": 0.008}, "grischuk": {"e4": 0.9608, "d4": 0.0161, "Nf3": 0.0159, "b3": 0.0011, "c4": 0.0032, "g3": 0.0014, "Other": 0.0015}, "lyonbeast": {"e4": 0.5974, "d4": 0.2113, "Nf3": 0.1318, "b3": 0.0058, "c4": 0.0378, "g3": 0.0096, "Other": 0.0063}, "javokhir_sindarov05": {"e4": 0.3963, "d4": 0.0424, "Nf3": 0.531, "b3": 0.0077, "c4": 0.0125, "g3": 0.0048, "Other": 0.0052}, "magnuscarlsen": {"e4": 0.4007, "d4": 0.3602, "Nf3": 0.1255, "b3": 0.0051, "c4": 0.0529, "g3": 0.0328, "Other": 0.0228}, "chesswarrior7197": {"e4": 0.6636, "d4": 0.1606, "Nf3": 0.1065, "b3": 0.0072, "c4": 0.021, "g3": 0.0077, "Other": 0.0335}, "rpragchess": {"e4": 0.4152, "d4": 0.17, "Nf3": 0.3418, "b3": 0.0159, "c4": 0.0252, "g3": 0.0125, "Other": 0.0193}, "philippians46": {"e4": 0.3412, "d4": 0.3336, "Nf3": 0.0263, "b3": 0.0531, "c4": 0.1853, "g3": 0.0142, "Other": 0.0464}, "faustinooro": {"e4": 0.6176, "d4": 0.1082, "Nf3": 0.2478, "b3": 0.0019, "c4": 0.0185, "g3": 0.0033, "Other": 0.0028}, "mishanick": {"e4": 0.0616, "d4": 0.8839, "Nf3": 0.0198, "b3": 0.0015, "c4": 0.0285, "g3": 0.0026, "Other": 0.0021}, "sina-movahed": {"e4": 0.3137, "d4": 0.6457, "Nf3": 0.0274, "b3": 0.0016, "c4": 0.0047, "g3": 0.0027, "Other": 0.0041}}}, "reply_map": {"hikaru": {"b3": {"g6": 44, "e5": 13, "Nf6": 10, "d5": 6, "d6": 4}, "Nf3": {"g6": 142, "d5": 89, "c5": 16, "Nf6": 13, "d6": 3}, "d4": {"g6": 261, "Nf6": 137, "d5": 124, "c5": 66, "b6": 10}, "e4": {"g6": 346, "c5": 267, "d5": 102, "e5": 88, "c6": 45}, "c4": {"g6": 20, "e5": 12, "d5": 5, "e6": 2, "b6": 1}, "g3": {"g6": 14, "d5": 7, "e5": 2}}, "denlaz": {"Nf3": {"Nf6": 35, "d5": 12, "g6": 1}, "c4": {"Nf6": 10, "e6": 4, "c6": 3}, "d4": {"Nf6": 112, "d5": 18, "g6": 2, "c6": 1, "c5": 1}, "e4": {"c5": 87, "e5": 45, "c6": 29, "Nf6": 1, "d5": 1}}, "firouzja2003": {"Nf3": {"d5": 33, "Nf6": 16, "g6": 8, "c5": 4, "c6": 4}, "e4": {"c6": 55, "c5": 54, "e5": 21, "g6": 12, "e6": 10}, "d4": {"Nf6": 50, "d5": 18, "c6": 13, "d6": 11, "g6": 11}, "c4": {"g6": 7, "d6": 1}, "g3": {"d5": 4, "g6": 1}}, "hansontwitch": {"e4": {"e5": 24, "c5": 11, "c6": 11, "g6": 1}, "d4": {"Nf6": 44, "d5": 4, "e6": 1}, "Nf3": {"d5": 17, "c5": 1, "Nf6": 1, "e6": 1}}, "gurelediz": {"d4": {"Nf6": 76, "c5": 37, "d6": 37, "g6": 10, "e6": 7}, "e4": {"c6": 84, "c5": 64, "d6": 49, "e5": 46, "e6": 23}, "Nf3": {"Nf6": 48, "d6": 12, "e5": 6, "c5": 5, "b6": 5}, "b3": {"e5": 6, "c5": 1, "Nf6": 1}, "g3": {"e5": 4, "d5": 3}, "c4": {"Nf6": 5, "d6": 2, "g6": 1}}, "gmbrewchess": {"d4": {"Nf6": 70, "d5": 49, "g6": 20, "e6": 17, "c5": 13}, "c4": {"e6": 11, "g6": 10, "Nf6": 3, "b6": 3, "c6": 2}, "e4": {"e5": 147, "c5": 44, "g6": 10, "c6": 7, "e6": 7}, "Nf3": {"d5": 36, "Nf6": 22, "g6": 15, "c5": 5, "e6": 2}}, "vi_pranav": {"Nf3": {"d5": 52, "Nf6": 31, "c6": 9, "d6": 2, "g6": 1}, "e4": {"e5": 110, "c6": 46, "c5": 17, "d5": 16, "d6": 12}, "d4": {"Nf6": 107, "c5": 44, "d5": 32, "d6": 17, "g6": 2}, "c4": {"e5": 13, "g6": 3, "Nf6": 3, "e6": 1, "c6": 1}, "b3": {"e5": 9, "d5": 4, "d6": 2, "c6": 1}}, "polish_fighter3000": {"e4": {"c5": 63, "e5": 55, "e6": 16, "g6": 10, "c6": 5}, "Nf3": {"Nf6": 17, "d5": 13, "d6": 5, "b6": 3, "e6": 2}, "d4": {"d5": 52, "Nf6": 52, "e6": 8, "g6": 3, "c5": 3}, "c4": {"e6": 6, "e5": 4, "Nf6": 1, "c6": 1}}, "konavets": {"e4": {"e5": 99, "c5": 35, "Nf6": 15, "d5": 11, "c6": 7}, "d4": {"Nf6": 115, "d5": 38, "c5": 3, "g6": 3, "d6": 1}, "Nf3": {"Nf6": 28, "d5": 16, "d6": 6, "c5": 4, "g6": 1}, "b3": {"e5": 4, "Nf6": 3, "e6": 1}, "c4": {"e5": 8, "Nf6": 3, "d6": 1, "e6": 1}}, "grischuk": {"e4": {"c5": 105, "Nf6": 1}, "d4": {"Nf6": 88, "d6": 2, "c5": 1}, "c4": {"g6": 12}, "Nf3": {"Nf6": 33, "g6": 1}}, "lyonbeast": {"e4": {"c5": 55, "e5": 24, "e6": 21, "c6": 19, "g6": 4}, "d4": {"Nf6": 81, "d6": 7, "d5": 4, "b6": 4, "g6": 2}, "c4": {"c5": 4, "Nf6": 3, "e5": 3, "e6": 2}, "Nf3": {"Nf6": 12, "d5": 8, "c5": 6, "g6": 2, "d6": 1}}, "javokhir_sindarov05": {"e4": {"e5": 35, "c5": 25, "b6": 7, "e6": 4, "Nc6": 3}, "Nf3": {"Nf6": 10}, "d4": {"Nf6": 34, "b6": 3, "d5": 1, "f6": 1}, "b3": {"Nf6": 5, "d6": 1}}, "magnuscarlsen": {"e4": {"c5": 275, "g6": 78, "e5": 78, "e6": 76, "c6": 60}, "d4": {"Nf6": 179, "d5": 115, "g6": 40, "f5": 40, "e6": 19}, "c4": {"e5": 13, "c5": 12, "g6": 9, "Nf6": 3, "f5": 3}, "Nf3": {"Nf6": 37, "g6": 34, "c5": 24, "d5": 23, "f5": 12}, "b3": {"e5": 11, "g6": 6, "b6": 2, "d5": 2, "c5": 1}, "g3": {"g6": 6, "e5": 1, "d5": 1, "h5": 1}}, "chesswarrior7197": {"d4": {"Nf6": 21, "d5": 19}, "e4": {"e5": 24, "c5": 13, "e6": 10, "c6": 7, "b6": 3}, "Nf3": {"d5": 15, "Nf6": 14, "a6": 1}}, "rpragchess": {"e4": {"c6": 18, "e5": 10, "g6": 8, "e6": 4, "d6": 3}, "d4": {"Nf6": 22, "g6": 9, "e6": 8, "d5": 6, "b6": 2}, "Nf3": {"Nf6": 4, "d5": 4, "b6": 2, "g6": 1}}, "philippians46": {"Nf3": {"g6": 34, "Nf6": 22, "g5": 17, "d5": 14, "d6": 12}, "e4": {"g6": 81, "c5": 27, "e5": 26, "d5": 24, "d6": 11}, "g3": {"d5": 25, "g6": 21, "h5": 12, "d6": 5, "Nf6": 3}, "d4": {"g6": 32, "d5": 30, "d6": 20, "Nf6": 12, "e6": 11}, "b3": {"e5": 29, "g6": 8, "d5": 7, "d6": 1, "b6": 1}, "c4": {"e6": 6, "g6": 3, "d6": 3, "Nf6": 2, "e5": 2}}, "faustinooro": {"d4": {"Nf6": 150, "d5": 24, "e6": 5, "d6": 2, "e5": 1}, "e4": {"e5": 106, "c6": 98, "c5": 42, "Nf6": 11, "d6": 5}, "b3": {"d5": 8, "Nf6": 4, "e5": 1}, "Nf3": {"Nf6": 44, "d5": 11, "d6": 11, "g6": 2}, "c4": {"e6": 11, "e5": 3, "Nf6": 1}, "g3": {"Nf6": 8, "d5": 6, "e5": 1}}, "mishanick": {"e4": {"c5": 204, "e5": 58, "b6": 1}, "d4": {"Nf6": 183, "d5": 13, "c5": 1, "e5": 1, "d6": 1}, "Nf3": {"d5": 60, "Nf6": 6, "g6": 4, "c5": 3}, "c4": {"e6": 12, "e5": 7, "Nf6": 1}, "b3": {"d5": 5, "Nf6": 1}}, "sina-movahed": {"d4": {"Nf6": 163, "d5": 6}, "e4": {"c5": 171, "e5": 124, "Nf6": 2, "d5": 1, "d6": 1}, "Nf3": {"Nf6": 70, "d5": 1}, "c4": {"Nf6": 12}, "b3": {"d5": 7, "Nf6": 2, "d6": 1}}}, "m2_map": {"hikaru": {"b3|Nf6": {"Bb2": 102}, "e4|c6": {"Nc3": 87, "Nf3": 46, "d3": 5, "Bc4": 2}, "b3|c5": {"Bb2": 27}, "b3|e5": {"Bb2": 102}, "e4|c5": {"Nc3": 157, "Nf3": 121, "c3": 4, "d3": 1}, "b3|g6": {"Bb2": 12}, "b3|d5": {"Bb2": 112, "Nf3": 1}, "d4|g6": {"Nf3": 8, "e4": 2, "e3": 1}, "e4|e5": {"Nc3": 133, "Bc4": 54, "Nf3": 41, "d3": 1}, "e4|e6": {"Nc3": 105, "Qe2": 23, "d4": 22, "d3": 20}, "e4|g6": {"Nc3": 22, "d4": 10, "d3": 1, "Bc4": 1}, "e4|d5": {"Nc3": 46, "exd5": 14}, "d4|Nf6": {"Nf3": 116, "Bg5": 25, "c4": 10, "Bf4": 7}, "d4|d5": {"Nf3": 70, "c4": 12, "Bf4": 11, "Bg5": 4}, "c4|e6": {"Nf3": 47, "Nc3": 6, "g3": 2, "d4": 1}, "c4|Nf6": {"Nc3": 24, "Nf3": 1}, "c4|e5": {"Nc3": 34}, "c4|c5": {"g3": 6, "Nc3": 2, "e3": 2, "b3": 2}}, "denlaz": {"d4|d5": {"c4": 63, "Nf3": 12}, "d4|Nf6": {"c4": 91, "Nf3": 14, "g3": 1}, "e4|e5": {"Nf3": 31}, "d4|g6": {"c4": 7}, "Nf3|Nf6": {"g3": 23, "b3": 5, "c4": 1}, "Nf3|d5": {"g3": 19, "b3": 2, "e3": 1}, "e4|c6": {"d4": 10, "Nc3": 1, "Nf3": 1}, "e4|c5": {"Nf3": 23, "c3": 3}}, "firouzja2003": {"e4|e5": {"Nf3": 66, "Nc3": 9, "d4": 2, "f4": 2}, "d4|Nf6": {"c4": 37, "Nf3": 8, "Bf4": 3, "c3": 2}, "e4|c5": {"Nf3": 54, "Nc3": 8, "c3": 3, "d4": 2}, "e4|c6": {"d4": 18, "Nc3": 5, "Nf3": 3}, "d4|d5": {"c4": 25, "Nf3": 7, "Bf4": 2, "Nc3": 1}, "e4|g6": {"Nc3": 2, "d4": 2, "d3": 1}}, "hansontwitch": {"e4|e5": {"Nf3": 33}, "e4|c5": {"Nf3": 34}, "e4|c6": {"Nf3": 5, "d4": 4}, "d4|Nf6": {"c4": 4, "Nc3": 4}}, "gurelediz": {"e4|e5": {"Nc3": 28, "Nf3": 21, "f4": 1, "d4": 1}, "b3|d5": {"Bb2": 44, "e3": 7}, "e4|c5": {"Nf3": 27, "Nc3": 21, "g3": 4, "c3": 1}, "d4|d5": {"Nf3": 49, "c4": 3, "Bg5": 2, "Nc3": 1}, "b3|g6": {"Bb2": 14}, "b3|e5": {"Bb2": 19, "e3": 1}, "b3|Nf6": {"Bb2": 22}, "d4|Nf6": {"Nf3": 95, "Bg5": 20, "c4": 10, "Nc3": 4}, "e4|c6": {"Nc3": 12, "Nf3": 5, "d4": 1}, "e4|g6": {"d4": 7, "Nc3": 3}, "d4|g6": {"Nf3": 4, "h4": 2}}, "gmbrewchess": {"d4|d5": {"Nf3": 21, "c4": 16, "c3": 2}, "e4|c5": {"Nf3": 85, "Nc3": 11, "c3": 2, "f4": 2}, "d4|Nf6": {"c4": 87, "Nf3": 15, "Bg5": 5, "c3": 3}, "e4|e5": {"Nf3": 59, "Bc4": 2, "Nc3": 1, "Ne2": 1}, "e4|g6": {"d4": 9}, "e4|c6": {"d4": 23, "Nf3": 3, "Nc3": 2, "d3": 1}, "d4|g6": {"e4": 4, "Nf3": 2, "c4": 2, "e3": 1}}, "vi_pranav": {"d4|Nf6": {"Nf3": 51, "Nc3": 15, "c4": 2, "Bg5": 1}, "e4|c5": {"Nf3": 79, "Nc3": 16, "c3": 2}, "Nf3|d5": {"d4": 35, "g3": 34, "b3": 4, "c4": 1}, "Nf3|Nf6": {"d4": 58, "g3": 22, "b3": 3, "c4": 1}, "e4|e5": {"Nf3": 38, "Nc3": 3}, "d4|d5": {"Nf3": 23, "Nc3": 6, "c4": 1}, "Nf3|g6": {"d4": 13, "g3": 1}}, "polish_fighter3000": {"e4|e5": {"Nf3": 52, "f4": 2, "Bc4": 1}, "d4|Nf6": {"c4": 46, "Nf3": 43, "Nc3": 3, "Bg5": 1}, "d4|g6": {"e4": 5, "Nf3": 4, "c4": 2, "Bf4": 1}, "d4|d5": {"c4": 23, "Nf3": 17, "Bf4": 3, "Nc3": 1}, "e4|c5": {"Nf3": 36, "g3": 1, "Nc3": 1, "b4": 1}, "e4|g6": {"d4": 4, "Nf3": 1}}, "konavets": {"e4|e5": {"Nf3": 47, "Nc3": 17, "f4": 1}, "d4|Nf6": {"Nf3": 58, "c4": 7, "Bg5": 3, "Nc3": 1}, "e4|c5": {"Nf3": 53, "Nc3": 18}, "d4|d5": {"Nf3": 33, "c4": 7}, "e4|g6": {"d4": 5, "Nc3": 3, "Nf3": 3, "h4": 2}, "d4|g6": {"Nf3": 6, "e4": 1}}, "grischuk": {"e4|c5": {"Nf3": 88}, "e4|e5": {"Nf3": 88}, "e4|c6": {"d4": 19, "c3": 1}, "e4|e6": {"Nf3": 28, "d4": 7}, "e4|d5": {"exd5": 8}}, "lyonbeast": {"e4|c5": {"Nf3": 45, "Nc3": 8, "c3": 2, "f4": 1}, "e4|e5": {"Nf3": 61, "Nc3": 4, "f4": 1}, "d4|d5": {"c4": 7, "Nc3": 4, "Nf3": 3, "Bf4": 1}, "d4|Nf6": {"c4": 11, "Nf3": 8, "Nc3": 6, "Bg5": 3}}, "javokhir_sindarov05": {"e4|e5": {"Nf3": 19}, "Nf3|Nf6": {"c4": 18, "g3": 9, "b3": 3, "d4": 2}, "e4|c5": {"Nf3": 11, "Nc3": 4}, "Nf3|d5": {"g3": 8, "c4": 6}}, "magnuscarlsen": {"d4|Nf6": {"c4": 261, "Nc3": 58, "Bf4": 18, "c3": 10}, "c4|e6": {"g3": 23, "Nc3": 5, "e4": 5, "d4": 1}, "e4|c6": {"d4": 16, "Nf3": 14, "Nc3": 4, "d3": 3}, "c4|Nf6": {"Nc3": 19, "g3": 18, "Nf3": 2}, "c4|e5": {"g3": 17, "Nc3": 3, "e3": 1, "Nf3": 1}, "e4|e5": {"Nf3": 83, "Nc3": 35, "f4": 29, "Bc4": 8}, "e4|c5": {"Nf3": 133, "Nc3": 38, "c3": 12, "h3": 10}, "Nf3|d5": {"g3": 19, "c4": 6, "b3": 1, "d3": 1}, "d4|d5": {"c4": 78, "Nc3": 16, "Bf4": 7, "c3": 7}, "d4|g6": {"e4": 6, "c4": 3, "Nc3": 2}, "c4|g6": {"Nc3": 3, "d4": 3, "e4": 2, "g3": 1}, "Nf3|g6": {"g3": 3, "c4": 3, "d4": 1}, "e4|d5": {"exd5": 6, "Nc3": 2}}, "chesswarrior7197": {"d4|Nf6": {"c4": 14, "Nc3": 4}, "e4|e5": {"Nf3": 47}, "e4|c5": {"Nf3": 23}, "e4|g6": {"d4": 6, "Nf3": 1}}, "rpragchess": {"e4|e5": {"Nf3": 19, "Nc3": 4}, "d4|d5": {"Nf3": 7}, "Nf3|Nf6": {"g3": 10, "b3": 3, "c4": 2}, "e4|c5": {"Nc3": 10, "Nf3": 4, "Be2": 1}, "d4|Nf6": {"Nf3": 8, "c4": 3}}, "philippians46": {"c4|g6": {"g3": 14, "d3": 1, "e3": 1, "Nc3": 1}, "d4|d5": {"c3": 11, "Nf3": 7, "c4": 2}, "e4|c5": {"Nf3": 37, "Bc4": 2, "d4": 2, "d3": 1}, "d4|Nf6": {"c3": 22, "Nf3": 11, "c4": 4, "Nc3": 3}, "d4|g6": {"c3": 17, "c4": 2, "Nf3": 1}, "e4|e5": {"Nf3": 23, "Nc3": 2, "d4": 1}, "e4|g6": {"d4": 7, "Nc3": 5, "d3": 1, "h4": 1}, "b3|d5": {"Bb2": 18}, "c4|Nf6": {"g3": 34, "e3": 2, "b3": 1}}, "faustinooro": {"e4|c5": {"Nf3": 96, "Nc3": 18, "c3": 4}, "e4|e5": {"Nf3": 78, "Nc3": 24, "Bc4": 1}, "d4|Nf6": {"c4": 9, "Nf3": 8, "Bg5": 5, "c3": 1}, "e4|g6": {"d4": 16, "Nc3": 2}, "d4|g6": {"e4": 5, "Nf3": 2}, "d4|d5": {"c4": 12, "Nf3": 4, "Bf4": 1, "Bg5": 1}, "e4|c6": {"d4": 24, "Nf3": 13, "Nc3": 2, "d3": 1}}, "mishanick": {"d4|Nf6": {"c4": 290, "Nf3": 3, "Bg5": 1, "h4": 1}, "d4|d5": {"c4": 151, "Nf3": 4}, "d4|g6": {"e4": 17, "c4": 11}, "e4|c5": {"Nf3": 9}, "e4|e5": {"Nf3": 7, "Bc4": 1}}, "sina-movahed": {"d4|d5": {"c4": 85, "Nf3": 10, "Nc3": 2, "c3": 1}, "d4|Nf6": {"c4": 176, "Nc3": 13, "Nf3": 1, "c3": 1}, "e4|c5": {"Nc3": 43, "Nf3": 38}, "e4|e5": {"Nf3": 46, "Nc3": 15}, "e4|c6": {"Nf3": 22, "d4": 9, "Nc3": 1}, "d4|g6": {"e4": 5, "Nc3": 1, "c4": 1, "Nf3": 1}, "e4|g6": {"d4": 7}}}};
+
+      const MCOLOR = { e4: "var(--chart-2)", d4: "var(--chart-1)", Nf3: "var(--chart-4)", c4: "var(--chart-4)", b3: "var(--chart-3)", g3: "var(--chart-5)", g6: "var(--chart-3)", c5: "var(--chart-2)", Nf6: "var(--chart-1)", e5: "var(--chart-4)", d5: "var(--chart-5)", c6: "var(--chart-3)", Other: "var(--muted-foreground)" };
+      const pMap = Object.fromEntries(DATA.players.map(p => [p.username, p]));
+      let selM1 = "d4", selM2 = "Nf6";
+
+      const selW = document.getElementById("sel-white");
+      const selB = document.getElementById("sel-black");
+      const opts = DATA.players.map(p => `<option value="${p.username}">#${p.rank} ${p.display} (${p.username})</option>`).join("");
+      selW.innerHTML = opts;
+      selB.innerHTML = opts;
+      selW.value = "magnuscarlsen";
+      selB.value = "firouzja2003";
+
+      function cardHTML(label, p, sub, active, key, color) {
+        const bs = active ? `border-color:${color}; box-shadow:0 0 0 1px ${color};` : "";
+        return `
+          <button data-pick="${key}" class="w-full text-left rounded-lg border border-[var(--border)] bg-[var(--background)] p-2.5 transition cursor-pointer hover:opacity-95" style="${bs}">
+            <div class="flex items-center justify-between gap-2">
+              <span class="flex items-center gap-1.5 font-mono font-bold text-sm">
+                <span class="w-2 h-2 rounded-full" style="background:${color}"></span>${label}
+              </span>
+              <span class="font-mono text-xs font-bold tabular-nums">${(p * 100).toFixed(1)}%</span>
+            </div>
+            <div class="mt-1.5 h-1.5 rounded-full bg-[var(--card)] overflow-hidden">
+              <div class="h-full rounded-full" style="width:${Math.max(2, p * 100).toFixed(1)}%; background:${color}"></div>
+            </div>
+            <div class="mt-1 text-xs font-mono text-[var(--muted-foreground)]">${sub}</div>
+          </button>
+        `;
+      }
+
+      function render() {
+        const w = selW.value, b = selB.value, tc = document.getElementById("sel-tc").value;
+        const wp = pMap[w], bp = pMap[b];
+
+        // H2H banner
+        const [a, z] = [w, b].sort();
+        const rec = DATA.h2h.find(x => x.a === a && x.b === z);
+        document.getElementById("h2h-banner").innerHTML = rec
+          ? `<span><b class="text-[var(--foreground)]">Real H2H in sample:</b> ${pMap[rec.a].display} <span class="font-mono font-bold">${rec.a_win} – ${rec.draw} – ${rec.b_win}</span> ${pMap[rec.b].display} (${rec.n} games)</span><span class="font-mono text-[var(--muted-foreground)]">Top: ${rec.top_openings.map(([m,c]) => `${m}(${c})`).join(", ")}</span>`
+          : `<span><b class="text-[var(--foreground)]">No direct H2H games</b> between ${wp.username} and ${bp.username} in this 8-month sample (showing each player's own real repertoire).</span><span class="font-mono text-[var(--muted-foreground)]">${tc} mode</span>`;
+
+        // Col 1: White M1 (fitted model probabilities)
+        const src = tc === "bullet" ? DATA.fit_w.per_player_bullet : DATA.fit_w.per_player_blitz;
+        const wDist = Object.entries(src[w] || {}).sort((x, y) => y[1] - x[1]).slice(0, 5);
+        if (!wDist.some(([m]) => m === selM1)) selM1 = wDist[0][0];
+        document.getElementById("h1").textContent = `Ply 1 · ${wp.username} (W)`;
+        document.getElementById("c1").innerHTML = wDist.map(([m, p]) => cardHTML(m, p, `${tc} fitted odds`, m === selM1, `1:${m}`, MCOLOR[m] || "var(--primary)")).join("");
+        const p1 = (wDist.find(([m]) => m === selM1) || [null, 0])[1];
+
+        // Col 2: Black empirical replies to selM1
+        const rMap = (DATA.reply_map[b] || {})[selM1] || {};
+        const rEnt = Object.entries(rMap).sort((x, y) => y[1] - x[1]);
+        const rTot = rEnt.reduce((s, [, c]) => s + c, 0);
+        document.getElementById("h2").textContent = `Ply 2 · ${bp.username} (B)`;
+        document.getElementById("sub2").textContent = `vs 1. ${selM1}`;
+        if (!rEnt.length) {
+          document.getElementById("c2").innerHTML = `<div class="text-xs text-[var(--muted-foreground)] italic p-2">Few/no games vs 1. ${selM1} in sample.</div>`;
+          document.getElementById("c3").innerHTML = `<div class="text-xs text-[var(--muted-foreground)] italic p-2">Pick another White M1 move.</div>`;
+        } else {
+          if (!rEnt.some(([m]) => m === selM2)) selM2 = rEnt[0][0];
+          document.getElementById("c2").innerHTML = rEnt.map(([m, c]) => cardHTML(m, c / rTot, `n=${c}/${rTot} · path ${(p1 * c / rTot * 100).toFixed(1)}%`, m === selM2, `2:${m}`, MCOLOR[m] || "var(--chart-3)")).join("");
+          const p2 = ((rMap[selM2] || 0) / rTot);
+
+          // Col 3: White empirical Move 2 given (selM1, selM2)
+          const m2Map = (DATA.m2_map[w] || {})[`${selM1}|${selM2}`] || {};
+          const m2Ent = Object.entries(m2Map).sort((x, y) => y[1] - x[1]);
+          const m2Tot = m2Ent.reduce((s, [, c]) => s + c, 0);
+          document.getElementById("h3").textContent = `Ply 3 · ${wp.username} (W)`;
+          document.getElementById("sub3").textContent = `${selM1} ${selM2}`;
+          document.getElementById("c3").innerHTML = m2Ent.length
+            ? m2Ent.map(([m, c]) => cardHTML(m, c / m2Tot, `n=${c}/${m2Tot} · path ${(p1 * p2 * c / m2Tot * 100).toFixed(1)}%`, false, `3:${m}`, MCOLOR[m] || "var(--chart-2)")).join("")
+            : `<div class="text-xs text-[var(--muted-foreground)] italic p-2">Sparse line for ${wp.username} (&lt;5 games).</div>`;
+        }
+
+        // Roster table
+        const tbl = document.getElementById("roster-table");
+        tbl.innerHTML = `
+          <thead>
+            <tr class="border-b border-[var(--border)] text-[var(--muted-foreground)]">
+              <th class="text-left py-2 pr-2">#</th>
+              <th class="text-left py-2 pr-3">Player</th>
+              <th class="text-right py-2 px-2">Games</th>
+              <th class="text-right py-2 px-2">Win %</th>
+              <th class="text-center py-2 px-2">Top W / B</th>
+              <th class="text-right py-2 px-2">Sideline %</th>
+              <th class="text-right py-2 pl-2">e4 streak Δ</th>
+            </tr>
+          </thead>
+          <tbody>
+            ${DATA.players.map(p => {
+              const sw = (p.sideline_rate_w * 100).toFixed(1);
+              const sd = p.e4_win_minus_lose;
+              const sdCol = sd >= 0.10 ? "var(--chart-2)" : sd <= -0.10 ? "var(--chart-3)" : "var(--muted-foreground)";
+              return `
+                <tr data-user="${p.username}" class="border-b border-[var(--border)] last:border-0 hover:bg-[var(--background)] cursor-pointer transition">
+                  <td class="py-1.5 pr-2 text-[var(--muted-foreground)]">${p.rank}</td>
+                  <td class="py-1.5 pr-3 font-sans font-medium text-[var(--foreground)]">${p.display} <span class="font-mono text-[var(--muted-foreground)]">${p.username}</span></td>
+                  <td class="py-1.5 px-2 text-right tabular-nums">${p.games}</td>
+                  <td class="py-1.5 px-2 text-right tabular-nums">${(p.win_rate * 100).toFixed(1)}%</td>
+                  <td class="py-1.5 px-2 text-center">${p.top_w[0][0]} / ${p.top_b[0][0]}</td>
+                  <td class="py-1.5 px-2 text-right tabular-nums" style="color:${p.sideline_rate_w >= 0.15 ? 'var(--chart-3)' : 'var(--muted-foreground)'}">${sw}%</td>
+                  <td class="py-1.5 pl-2 text-right tabular-nums" style="color:${sdCol}">${sd >= 0 ? "+" : ""}${(sd * 100).toFixed(1)}pp</td>
+                </tr>
+              `;
+            }).join("")}
+          </tbody>
+        `;
+
+        document.querySelectorAll("[data-pick]").forEach(btn => {
+          btn.addEventListener("click", () => {
+            const [lvl, mv] = btn.dataset.pick.split(":");
+            if (lvl === "1") selM1 = mv;
+            else if (lvl === "2") selM2 = mv;
+            render();
+          });
+        });
+        document.querySelectorAll("[data-user]").forEach(tr => {
+          tr.addEventListener("click", () => { selW.value = tr.dataset.user; render(); });
+        });
+      }
+
+      selW.addEventListener("change", render);
+      selB.addEventListener("change", render);
+      document.getElementById("sel-tc").addEventListener("change", render);
+      render();
+    })();
+  </script>
+</body>
+</html>
