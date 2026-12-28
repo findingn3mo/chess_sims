@@ -183,6 +183,27 @@ class ChessModelTest(unittest.TestCase):
         self.assertEqual(g.moves, ["e4", "c5", "Nf3", "d6"])
         self.assertEqual(g.clocks, [180.0, 179.4, 177.5, 175.0])
 
+    def test_load_records_uses_pre_game_ratings(self):
+        import json
+        import tempfile
+        from pathlib import Path
+        from mc.chess.fit import load_records
+
+        def game(end_time, my_rating, opp_rating, result, moves="1. e4 c5 2. Nf3 d6 3. d4 cxd4"):
+            return {
+                "rules": "chess", "rated": True, "time_class": "blitz", "time_control": "180", "end_time": end_time,
+                "white": {"username": "Me", "rating": my_rating, "result": result},
+                "black": {"username": "Opp", "rating": opp_rating, "result": "resigned" if result == "win" else "win"},
+                "pgn": f'[Event "Live Chess"]\n\n{moves} *',
+            }
+
+        games = [game(1, 3000, 2900, "win"), game(2, 3008, 2892, "win", moves="1. e4 e5"), game(3, 2996, 2904, "resigned")]
+        with tempfile.TemporaryDirectory() as td:
+            (Path(td) / "me.json").write_text(json.dumps(games), encoding="utf8")
+            recs = load_records("me", cache_dir=Path(td))
+        # Game 1 has no earlier rating; game 2 is too short to keep but still moved the rating to 3008.
+        self.assertEqual([(r.end_time, r.my_elo, r.opp_elo) for r in recs], [(3, 3008, 2892)])
+
     def test_stockfish_cache_auto_features_and_perspective(self):
         import tempfile
         from pathlib import Path

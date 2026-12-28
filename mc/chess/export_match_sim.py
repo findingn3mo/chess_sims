@@ -1,4 +1,4 @@
-"""Fit real conditional move & W/D/L outcome models across the 19,901 Chess.com games.
+"""Fit real conditional move & W/D/L outcome models across the 19,852 Chess.com games.
 
 Exports a compact JSON payload for mc/chess/dashboards/match_decision_tree.html.
 
