@@ -9,7 +9,7 @@ from __future__ import annotations
 import json
 import re
 import urllib.request
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Any, Protocol
 
 
@@ -18,10 +18,25 @@ class ParsedGame:
     headers: dict[str, str]
     moves: list[str]
     result: str
+    clocks: list[float] = field(default_factory=list)
+
+
+def _parse_clock_str(clk: str) -> float | None:
+    parts = clk.strip().split(":")
+    try:
+        if len(parts) == 3:
+            return int(parts[0]) * 3600.0 + int(parts[1]) * 60.0 + float(parts[2])
+        if len(parts) == 2:
+            return int(parts[0]) * 60.0 + float(parts[1])
+        if len(parts) == 1:
+            return float(parts[0])
+    except ValueError:
+        return None
+    return None
 
 
 def parse_pgn_games(pgn_text: str) -> list[ParsedGame]:
-    """Pure-Python PGN extractor (headers + SAN move list, strips comments/variations/NAGs)."""
+    """Pure-Python PGN extractor (headers + SAN moves + optional Chess.com %clk seconds)."""
     games: list[ParsedGame] = []
     # Split on blank line before a new [Event ...] header block.
     blocks = re.split(r"\n(?=\[Event\s+\")", pgn_text.strip())
@@ -38,17 +53,20 @@ def parse_pgn_games(pgn_text: str) -> list[ParsedGame]:
             else:
                 body_lines.append(line)
         body = " ".join(body_lines)
-        # Strip {comments}, ; line comments, (variations), and $NAG markers.
-        body = re.sub(r"\{[^}]*\}", " ", body)
+        # Strip (variations) first so clocks inside comments correspond only to mainline moves.
         while re.search(r"\([^()]*\)", body):
             body = re.sub(r"\([^()]*\)", " ", body)
+        raw_clocks = re.findall(r"\[%clk\s+([0-9:.]+)\]", body)
+        clocks = [c for c in (_parse_clock_str(x) for x in raw_clocks) if c is not None]
+        # Strip {comments}, $NAG markers, and move numbers.
+        body = re.sub(r"\{[^}]*\}", " ", body)
         body = re.sub(r"\$\d+", " ", body)
         body = re.sub(r"\d+\.(\.\.)?", " ", body)
         tokens = [t for t in body.split() if t]
         result = headers.get("Result", "*")
         moves = [t for t in tokens if t not in {"1-0", "0-1", "1/2-1/2", "*"}]
         if headers or moves:
-            games.append(ParsedGame(headers=headers, moves=moves, result=result))
+            games.append(ParsedGame(headers=headers, moves=moves, result=result, clocks=clocks))
     return games
 
 
@@ -74,46 +92,11 @@ class PositionEvaluator(Protocol):
         ...
 
 
-def create_stockfish_evaluator(binary_path: str = "stockfish", depth: int = 16) -> Any:
-    """Optional bridge to Stockfish UCI via python-chess.
+def create_stockfish_evaluator(binary_path: str | None = None, depth: int = 12, multipv: int = 4) -> Any:
+    """Optional bridge to Stockfish UCI via python-chess (delegates to StockfishAdapter).
 
-    Raises RuntimeError with install instructions if python-chess is unavailable.
+    Raises RuntimeError with install instructions if python-chess or Stockfish is unavailable.
     """
-    try:
-        import chess  # type: ignore
-        import chess.engine  # type: ignore
-    except ImportError as exc:
-        raise RuntimeError(
-            "Stockfish evaluation requires optional dependencies: install `python-chess` "
-            "(`pip install chess`) and ensure the Stockfish binary is on PATH."
-        ) from exc
+    from .stockfish import StockfishAdapter
 
-    class _StockfishEval:
-        def __init__(self) -> None:
-            self._engine = chess.engine.SimpleEngine.popen_uci(binary_path)
-
-        def evaluate_candidates(self, fen: str, top_k: int = 4) -> list[dict[str, Any]]:
-            board = chess.Board(fen)
-            infos = self._engine.analyse(board, chess.engine.Limit(depth=depth), multipv=top_k)
-            best_cp = None
-            out = []
-            for info in infos:
-                score = info["score"].white().score(mate_score=10000) or 0
-                if best_cp is None:
-                    best_cp = score
-                pv = info.get("pv", [])
-                if not pv:
-                    continue
-                out.append(
-                    {
-                        "san": board.san(pv[0]),
-                        "eval_cp": float(score),
-                        "cp_loss": float(max(0, (best_cp - score) if board.turn else (score - best_cp))),
-                    }
-                )
-            return out
-
-        def close(self) -> None:
-            self._engine.quit()
-
-    return _StockfishEval()
+    return StockfishAdapter(binary_path=binary_path, depth=depth, multipv=multipv)

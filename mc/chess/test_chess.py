@@ -168,7 +168,100 @@ class ChessModelTest(unittest.TestCase):
             ev = create_stockfish_evaluator()
             ev.close()
         except RuntimeError as exc:
-            self.assertIn("python-chess", str(exc))
+            msg = str(exc).lower()
+            self.assertTrue("python-chess" in msg or "stockfish binary not found" in msg, msg)
+
+    def test_parse_pgn_extracts_clk_timestamps(self):
+        sample = """[Event "Live Blitz"]
+[White "magnuscarlsen"]
+[Black "hikaru"]
+[Result "1-0"]
+
+1. e4 {[%clk 0:03:00]} 1... c5 {[%clk 0:02:59.4]} 2. Nf3 {[%clk 0:02:57.5]} (2. d4 {[%clk 0:01:00]}) 2... d6 {[%clk 0:02:55]} 1-0
+"""
+        g = parse_pgn_games(sample)[0]
+        self.assertEqual(g.moves, ["e4", "c5", "Nf3", "d6"])
+        self.assertEqual(g.clocks, [180.0, 179.4, 177.5, 175.0])
+
+    def test_stockfish_cache_auto_features_and_perspective(self):
+        import tempfile
+        from pathlib import Path
+        import chess
+        import chess.engine
+        from mc.chess.stockfish import StockfishAdapter
+
+        class FakeEngine:
+            def __init__(self):
+                self.calls = 0
+
+            def analyse(self, board, limit, multipv=4):
+                self.calls += 1
+                mvs = list(board.legal_moves)
+                # Prefer queen capture if present, else first moves.
+                def score_move(m):
+                    if board.is_capture(m):
+                        return 120
+                    if board.gives_check(m):
+                        return 60
+                    return 0
+                ordered = sorted(mvs, key=score_move, reverse=True)[:multipv]
+                out = []
+                for idx, mv in enumerate(ordered):
+                    # Always side-to-move advantage descending by 45cp per rank.
+                    stm_cp = 80 - idx * 45
+                    w_cp = stm_cp if board.turn else -stm_cp
+                    sc = chess.engine.PovScore(chess.engine.Cp(w_cp), chess.WHITE)
+                    wdl_rel = chess.engine.PovWdl(chess.engine.Wdl(550 - idx * 80, 300, 150 + idx * 80), board.turn)
+                    out.append({"score": sc, "wdl": wdl_rel, "pv": [mv]})
+                return out
+
+        fake = FakeEngine()
+        # Queen-trade middlegame position (White queen on d1 can capture Black queen on d8!).
+        q_fen = "3q1rk1/pp3ppp/8/8/8/8/PP3PPP/3Q1RK1 w - - 0 1"
+        with tempfile.TemporaryDirectory() as td:
+            cache_p = Path(td) / "sf.sqlite"
+            with StockfishAdapter(depth=10, multipv=3, cache_path=cache_p, engine=fake) as sf:
+                c1 = sf.evaluate_fen(q_fen, prev_provocative=True)
+                self.assertEqual(fake.calls, 1)
+                c2 = sf.evaluate_fen(q_fen, prev_provocative=True)
+                self.assertEqual(fake.calls, 1)  # second call hit SQLite cache
+                self.assertEqual(c1[0].cp_loss, 0.0)
+                self.assertGreater(c1[1].cp_loss, 0.0)
+                self.assertEqual(c1[0].san, "Qxd8")
+                self.assertGreaterEqual(c1[0].simplification, 0.65)
+                self.assertGreater(c1[0].endgame_entry, 0.5)
+                self.assertGreater(c1[0].retaliation, 0.4)
+
+                # Verify Black-to-move perspective produces cp_loss == 0 for #1 and > 0 for #2.
+                b_fen = "rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1"
+                bc = sf.evaluate_fen(b_fen)
+                aud_best = sf.evaluate_played_move(b_fen, bc[0].san)
+                aud_alt = sf.evaluate_played_move(b_fen, bc[1].san)
+                self.assertEqual(aud_best["cp_loss"], 0.0)
+                self.assertGreater(aud_alt["cp_loss"], 0.0)
+
+    def test_fit_sf_recovers_trait_signal(self):
+        from mc.chess.analyze_sf import fit_from_audited_moves
+
+        rng = np.random.default_rng(123)
+        recs = []
+        # Player 'sharpie' consistently picks the high-sharpness move even with 40cp loss.
+        for i in range(60):
+            cands = [
+                {"san": "Nf3", "cp_loss": 0.0, "sharpness": 0.1, "risk": 0.1, "novelty": 0.0, "endgame_entry": 0.0, "simplification": 0.6, "retaliation": 0.0, "provocative": False},
+                {"san": "f4", "cp_loss": 35.0, "sharpness": 0.95, "risk": 0.8, "novelty": 0.5, "endgame_entry": 0.0, "simplification": 0.0, "retaliation": 0.7, "provocative": True},
+                {"san": "d3", "cp_loss": 40.0, "sharpness": 0.15, "risk": 0.1, "novelty": 0.2, "endgame_entry": 0.0, "simplification": 0.3, "retaliation": 0.0, "provocative": False},
+            ]
+            played = "f4" if rng.random() < 0.85 else "Nf3"
+            recs.append({
+                "game_id": f"g{i}", "end_time": i, "ply": 10, "player": "sharpie",
+                "time_class": "blitz", "clock_sec": 120.0, "streak": 0, "prev_provocative": False,
+                "best_eval_cp": 20.0, "played_san": played, "cp_loss": 35.0 if played == "f4" else 0.0,
+                "wdl_loss": 0.03, "rank": 2 if played == "f4" else 1, "candidates": cands,
+            })
+        res = fit_from_audited_moves(recs, l2=1.0)
+        self.assertLess(res["metrics"]["beta_plus_traits"]["ll"], res["metrics"]["beta_only"]["ll"])
+        self.assertGreater(res["fitted_traits"]["sharpie"]["sharpness_pref"], 0.3)
 
 
 if __name__ == "__main__":

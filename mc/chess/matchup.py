@@ -235,6 +235,135 @@ class MatchupSimulator:
         )
 
 
+    def project_from_fen(
+        self,
+        fen: str,
+        white_ctx: GameContext,
+        black_ctx: GameContext,
+        evaluator: Any,
+        depth: int = 3,
+        rollouts: int = 1000,
+        top_k_moves: int = 4,
+        seed: int = 0,
+        top_k: int = 8,
+    ) -> MatchupResult:
+        """Build a live House-of-Cards tree starting from any FEN via StockfishAdapter."""
+        rng = np.random.default_rng(seed)
+        node_cache: dict[tuple[str, bool], ChessNode] = {}
+
+        def get_node(cur_fen: str, prev_prov: bool) -> ChessNode:
+            key = (cur_fen, prev_prov)
+            if key not in node_cache:
+                node_cache[key] = evaluator.build_node(cur_fen, top_k=top_k_moves, prev_provocative=prev_prov)
+            return node_cache[key]
+
+        root = get_node(fen, white_ctx.prev_provocative or black_ctx.prev_provocative)
+        root_pf, root_model, root_ctx = (
+            (self.white_filter, self.white_model, white_ctx)
+            if root.side_to_move == "white"
+            else (self.black_filter, self.black_model, black_ctx)
+        )
+        root_ctx = root_ctx.with_updates(eval_cp=root.eval_cp)
+        depth1 = root_model.predictive_step({"node": root, "ctx": root_ctx}, root_pf.belief.theta, root_pf.belief.weights())
+        best = engine_best_move(root).san
+        dev = max(0.0, 1.0 - depth1.get(best, 0.0))
+
+        w_idx = rng.choice(self.white_filter.belief.num_particles, size=rollouts, replace=True, p=self.white_filter.belief.weights())
+        b_idx = rng.choice(self.black_filter.belief.num_particles, size=rollouts, replace=True, p=self.black_filter.belief.weights())
+
+        line_counts: Counter = Counter()
+        level_counts: list[Counter] = [Counter() for _ in range(depth)]
+        eval_sums: dict[tuple[str, ...], float] = {}
+        wdl_total = np.zeros(3, dtype=np.float64)
+
+        for n in range(rollouts):
+            node = root
+            w_c = white_ctx.with_updates(eval_cp=root.eval_cp)
+            b_c = black_ctx.with_updates(eval_cp=root.eval_cp)
+            seq: list[str] = []
+            last_eval = root.eval_cp
+
+            for ply in range(depth):
+                if node is None or not node.moves:
+                    break
+                if node.side_to_move == "white":
+                    pf, mod, cur_c, mi = self.white_filter, self.white_model, w_c, int(w_idx[n])
+                else:
+                    pf, mod, cur_c, mi = self.black_filter, self.black_model, b_c, int(b_idx[n])
+                san, out_st, _ = mod.step_rollout({"node": node, "ctx": cur_c}, mi, pf.belief.theta, rng)
+                mv = out_st["move"]
+                seq.append(san)
+                prefix = tuple(seq)
+                level_counts[ply][prefix] += 1
+                eval_sums[prefix] = eval_sums.get(prefix, 0.0) + mv.eval_after_cp
+                last_eval = mv.eval_after_cp
+
+                if node.side_to_move == "white":
+                    w_c = out_st["ctx"]
+                    b_c = b_c.with_updates(eval_cp=mv.eval_after_cp, prev_sharpness=mv.sharpness, prev_provocative=mv.provocative)
+                else:
+                    b_c = out_st["ctx"]
+                    w_c = w_c.with_updates(eval_cp=mv.eval_after_cp, prev_sharpness=mv.sharpness, prev_provocative=mv.provocative)
+                node = get_node(mv.next_node, mv.provocative) if (mv.next_node and ply + 1 < depth) else None
+
+            line_counts[tuple(seq)] += 1
+            wdl = wdl_probs(last_eval, white_ctx.elo, black_ctx.elo, white_ctx.time_control)
+            wdl_total += np.array([wdl["win"], wdl["draw"], wdl["loss"]], dtype=np.float64)
+
+        wdl_avg = wdl_total / rollouts
+        expected_wdl = {"win": float(wdl_avg[0]), "draw": float(wdl_avg[1]), "loss": float(wdl_avg[2])}
+
+        def build(prefix: tuple[str, ...], ply: int, parent_count: int) -> list[dict[str, Any]]:
+            if ply >= depth:
+                return []
+            items = [(k, c) for k, c in level_counts[ply].items() if k[:-1] == prefix]
+            items.sort(key=lambda kv: -kv[1])
+            out = []
+            for key, count in items:
+                avg_eval = eval_sums[key] / count
+                wdl = wdl_probs(avg_eval, white_ctx.elo, black_ctx.elo, white_ctx.time_control)
+                out.append(
+                    {
+                        "move": key[-1],
+                        "path": list(key),
+                        "side": "white" if (ply % 2 == 0) == (root.side_to_move == "white") else "black",
+                        "count": count,
+                        "cond": count / parent_count if parent_count > 0 else 0.0,
+                        "cum": count / rollouts,
+                        "eval_cp": avg_eval,
+                        "wdl": wdl,
+                        "children": build(key, ply + 1, count),
+                    }
+                )
+            return out
+
+        tree = {"move": fen, "cum": 1.0, "cond": 1.0, "count": rollouts, "eval_cp": root.eval_cp, "children": build((), 0, rollouts)}
+        top_lines = [
+            {
+                "line": list(path),
+                "count": count,
+                "probability": count / rollouts,
+                "ci95": wilson_interval(count, rollouts),
+                "eval_cp": eval_sums[path] / count,
+            }
+            for path, count in line_counts.most_common(top_k)
+        ]
+        return MatchupResult(
+            scenario=f"fen:{fen}",
+            time_control=white_ctx.time_control,
+            white_name=ARCHETYPES[self.white_key]["name"],
+            black_name=ARCHETYPES[self.black_key]["name"],
+            engine_best=best,
+            depth1_exact=depth1,
+            deviation_rate=dev,
+            entropy_bits=entropy_bits(depth1),
+            expected_wdl=expected_wdl,
+            top_lines=top_lines,
+            tree=tree,
+            rollouts=rollouts,
+        )
+
+
 def compare_time_controls(
     scenario: str = "retaliation",
     white: str = "magnus",

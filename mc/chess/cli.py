@@ -104,6 +104,38 @@ def cmd_pgn_summary(args: argparse.Namespace) -> None:
         print(f"  {i}. {g.headers.get('White', '?')} vs {g.headers.get('Black', '?')} ({g.result}) — {len(g.moves)} half-moves: {' '.join(g.moves[:8])}")
 
 
+def cmd_eval_fen(args: argparse.Namespace) -> None:
+    from .stockfish import StockfishAdapter
+
+    with StockfishAdapter(binary_path=args.stockfish_path, depth=args.depth, multipv=args.multipv) as sf:
+        cands = sf.evaluate_fen(args.fen, top_k=args.multipv, depth=args.depth)
+    print(f"=== Stockfish Eval (depth={args.depth}, multipv={args.multipv}) ===")
+    print(f"FEN: {args.fen}")
+    for i, c in enumerate(cands, 1):
+        w, d, l = c.wdl
+        print(
+            f"  #{i} {c.san:7s} | eval {c.eval_cp:+6.1f}cp (loss {c.cp_loss:5.1f}cp) | "
+            f"WDL {w*100:4.1f}/{d*100:4.1f}/{l*100:4.1f} | "
+            f"sharp={c.sharpness:.2f} risk={c.risk:.2f} simp={c.simplification:.2f} endg={c.endgame_entry:.2f} ret={c.retaliation:.2f}"
+        )
+
+
+def cmd_tree_fen(args: argparse.Namespace) -> None:
+    from .stockfish import StockfishAdapter
+
+    sim = MatchupSimulator(white=args.white, black=args.black, num_particles=args.particles, seed=args.seed)
+    wc = make_context(args.white, args.black, time_control=args.tc, streak=args.streak)
+    bc = make_context(args.black, args.white, time_control=args.tc, streak=0)
+    with StockfishAdapter(binary_path=args.stockfish_path, depth=args.depth_sf, multipv=args.multipv) as sf:
+        res = sim.project_from_fen(args.fen, wc, bc, sf, depth=args.depth, rollouts=args.rollouts, top_k_moves=args.multipv, seed=args.seed)
+    print(f"=== Live FEN Tree: {res.white_name} vs {res.black_name} ({args.tc}) ===")
+    print(f"Engine best: {res.engine_best} | Deviate: {res.deviation_rate*100:.1f}% | Entropy: {res.entropy_bits:.3f}b")
+    print(f"Move 1 exact odds: {_fmt_probs(res.depth1_exact)}")
+    for row in res.top_lines:
+        lo, hi = row["ci95"]
+        print(f"  {row['probability']*100:5.1f}% [{lo*100:4.1f}-{hi*100:4.1f}%] eval {row['eval_cp']:+5.0f}cp | {' → '.join(row['line'])}")
+
+
 def main() -> None:
     sys.stdout.reconfigure(encoding="utf8")
     parser = argparse.ArgumentParser(description="Chess trait-driven Monte Carlo POC.")
@@ -143,6 +175,28 @@ def main() -> None:
     p_pgn = sub.add_parser("pgn-summary", help="Inspect a PGN file with the pure-Python parser.")
     p_pgn.add_argument("file")
     p_pgn.set_defaults(func=cmd_pgn_summary)
+
+    p_ef = sub.add_parser("eval-fen", help="Evaluate any FEN with Stockfish MultiPV + auto trait labels.")
+    p_ef.add_argument("--fen", required=True)
+    p_ef.add_argument("--depth", type=int, default=14)
+    p_ef.add_argument("--multipv", type=int, default=4)
+    p_ef.add_argument("--stockfish-path", default=None)
+    p_ef.set_defaults(func=cmd_eval_fen)
+
+    p_tf = sub.add_parser("tree-fen", help="Project a trait-weighted MC tree from any FEN via Stockfish.")
+    p_tf.add_argument("--fen", required=True)
+    p_tf.add_argument("--white", choices=sorted(ARCHETYPES), default="magnus")
+    p_tf.add_argument("--black", choices=sorted(ARCHETYPES), default="hikaru")
+    p_tf.add_argument("--tc", choices=("classical", "rapid", "blitz", "bullet"), default="blitz")
+    p_tf.add_argument("--streak", type=int, default=0)
+    p_tf.add_argument("--depth", type=int, default=2)
+    p_tf.add_argument("--depth-sf", type=int, default=12)
+    p_tf.add_argument("--multipv", type=int, default=4)
+    p_tf.add_argument("--particles", type=int, default=500)
+    p_tf.add_argument("--rollouts", type=int, default=1000)
+    p_tf.add_argument("--seed", type=int, default=0)
+    p_tf.add_argument("--stockfish-path", default=None)
+    p_tf.set_defaults(func=cmd_tree_fen)
 
     args = parser.parse_args()
     args.func(args)
