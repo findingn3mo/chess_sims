@@ -324,6 +324,85 @@ class ChessModelTest(unittest.TestCase):
         self.assertLess(res["full_ll"], res["additive_m1_ll"] - 0.05)
         self.assertGreaterEqual(res["full_acc"], 0.95)
 
+    def test_stockfish_captures_nodes_gap_and_shallow_delta(self):
+        import tempfile
+        from pathlib import Path
+        import chess
+        import chess.engine
+        from mc.chess.stockfish import StockfishAdapter
+
+        class ComplexityFakeEngine:
+            def analyse(self, board, limit, multipv=4):
+                mvs = list(board.legal_moves)[:max(multipv, 2)]
+                # Flip best move between shallow (<=6) and deep (>6) to simulate a horizon trap.
+                if (limit.depth or 12) <= 6:
+                    ordered = [mvs[1], mvs[0]]
+                    cps = [10, -20]
+                    nodes = 500
+                else:
+                    ordered = mvs[:multipv]
+                    cps = [90 - i * 45 for i in range(len(ordered))]
+                    nodes = 250_000
+                out = []
+                for mv, cp in zip(ordered, cps):
+                    w_cp = cp if board.turn else -cp
+                    sc = chess.engine.PovScore(chess.engine.Cp(w_cp), chess.WHITE)
+                    wdl_rel = chess.engine.PovWdl(chess.engine.Wdl(500, 300, 200), board.turn)
+                    out.append({"score": sc, "wdl": wdl_rel, "pv": [mv], "nodes": nodes})
+                return out
+
+        fen = "rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1"
+        with tempfile.TemporaryDirectory() as td:
+            with StockfishAdapter(depth=12, multipv=3, cache_path=Path(td) / "sf.sqlite", engine=ComplexityFakeEngine()) as sf:
+                mv0 = list(chess.Board(fen).legal_moves)[0]
+                res = sf.evaluate_played_move(fen, chess.Board(fen).san(mv0), shallow_depth=6)
+                self.assertEqual(res["search_nodes"], 250_000)
+                self.assertEqual(res["top1_top2_gap_cp"], 45.0)
+                self.assertFalse(res["shallow_agrees"])
+                self.assertEqual(res["depth_diff_cp"], 80.0)
+                self.assertEqual(res["voc_delta_cp"], 45.0)
+
+    def test_clock_complexity_and_asymmetric_fit(self):
+        from mc.chess.analyze_sf import analyze_clock_complexity, fit_from_audited_moves
+
+        rng = np.random.default_rng(9)
+        recs = []
+        for i in range(120):
+            low_clk = (i % 2 == 0)
+            losing = (i % 3 == 0)
+            clk = 18.0 if low_clk else 150.0
+            stm_eval = -220.0 if losing else 40.0
+            nodes = float(10 ** rng.uniform(3.2, 5.8))
+            gap = float(rng.uniform(5.0, 180.0))
+            ts = max(0.2, 0.8 * math.log1p(nodes / 1000.0) - 0.5 * (gap / 100.0) + 0.3 * math.log1p(clk) + rng.normal(0, 0.15))
+            ts = math.exp(max(0.0, ts)) - 1.0
+            cands = [
+                {"san": "a", "cp_loss": 0.0, "sharpness": 0.1, "risk": 0.05, "novelty": 0.0, "endgame_entry": 0.0, "simplification": 0.5, "retaliation": 0.0, "provocative": False},
+                {"san": "b", "cp_loss": 20.0, "sharpness": 0.8, "risk": 0.90, "novelty": 0.3, "endgame_entry": 0.0, "simplification": 0.0, "retaliation": 0.5, "provocative": True},
+                {"san": "c", "cp_loss": 50.0, "sharpness": 0.2, "risk": 0.20, "novelty": 0.1, "endgame_entry": 0.0, "simplification": 0.2, "retaliation": 0.0, "provocative": False},
+            ]
+            # Risk-averse under time pressure, risk-seeking when losing!
+            p_b = 0.85 if (losing and not low_clk) else (0.05 if low_clk else 0.35)
+            played = "b" if rng.random() < p_b else "a"
+            recs.append({
+                "game_id": f"g{i}", "end_time": i, "ply": 20, "player": "p1",
+                "time_class": "blitz", "clock_sec": clk, "time_spent_sec": ts,
+                "streak": 0, "inter_game_gap_sec": 300, "prev_provocative": False,
+                "phase": "middlegame", "best_eval_cp": stm_eval, "stm_eval_cp": stm_eval,
+                "search_nodes": nodes, "top1_top2_gap_cp": gap, "depth_diff_cp": 20.0,
+                "played_san": played, "cp_loss": 20.0 if played == "b" else 0.0,
+                "wdl_loss": 0.02 if played == "b" else 0.0, "rank": 2 if played == "b" else 1, "candidates": cands,
+            })
+        creg = analyze_clock_complexity(recs)
+        self.assertGreater(creg["r2"], 0.6)
+        self.assertGreater(creg["coefs"]["log1p_knodes"]["coef"], 0.3)
+
+        fit_res = fit_from_audited_moves(recs, l2=1.0)
+        self.assertLess(fit_res["asym_coefs_only"]["clock_pressure_x_risk"], -0.5)
+        self.assertGreater(fit_res["asym_coefs_only"]["eval_deficit_x_risk"], 0.5)
+        self.assertLess(fit_res["metrics"]["beta_plus_asym"]["ll"], fit_res["metrics"]["beta_only"]["ll"])
+        self.assertIsNotNone(fit_res["metrics"]["beta_plus_asym"]["kendall_tau"])
+
 
 if __name__ == "__main__":
     unittest.main()

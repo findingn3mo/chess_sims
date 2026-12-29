@@ -313,7 +313,7 @@ class StockfishAdapter:
         if isinstance(infos, dict):
             infos = [infos]
 
-        # Build compact raw payload (PV in UCI, White cp, stm WDL).
+        # Build compact raw payload (PV in UCI, White cp, stm WDL, search nodes).
         raw: list[dict[str, Any]] = []
         best_stm_cp: float | None = None
         for info in infos:
@@ -326,6 +326,7 @@ class StockfishAdapter:
                 best_stm_cp = stm_cp
             cp_loss = max(0.0, best_stm_cp - stm_cp)
             wdl = _extract_wdl_stm(info, board, eval_cp_white)
+            nodes = int(info.get("nodes", 0) or 0)
             raw.append(
                 {
                     "uci": pv[0].uci(),
@@ -334,6 +335,7 @@ class StockfishAdapter:
                     "cp_loss": round(cp_loss, 1),
                     "wdl": [round(x, 4) for x in wdl],
                     "pv_uci": [m.uci() for m in pv[:8]],
+                    "nodes": nodes,
                 }
             )
         # Ensure sorted strictly by ascending cp_loss.
@@ -436,19 +438,53 @@ class StockfishAdapter:
         top_k: int | None = None,
         depth: int | None = None,
         prev_provocative: bool = False,
+        shallow_depth: int | None = None,
     ) -> dict[str, Any] | None:
-        """Audit an actual move played in a real game against Stockfish MultiPV."""
+        """Audit an actual move played in a real game against Stockfish MultiPV.
+
+        Optionally records shallow-vs-deep Value of Computation (`depth_diff_cp`,
+        `shallow_agrees`, `voc_delta_cp`), search `nodes`, and `top1_top2_gap_cp`.
+        """
         board = self._chess.Board(fen)
         try:
             mv = board.parse_san(played_san)
         except ValueError:
             return None
         canon_san = board.san(mv)
-        cands = self.evaluate_fen(fen, top_k=top_k, depth=depth, prev_provocative=prev_provocative)
+        k = self.multipv if top_k is None else int(top_k)
+        d = self.depth if depth is None else int(depth)
+        raw_deep = self._raw_analyse(board, d, k)
+        cands = self.evaluate_fen(fen, top_k=k, depth=d, prev_provocative=prev_provocative)
         if not cands:
             return None
 
         best = cands[0]
+        deep_stm_cp = best.eval_cp if board.turn else -best.eval_cp
+        search_nodes = max((int(r.get("nodes", 0) or 0) for r in raw_deep), default=0)
+        top1_top2_gap = round(float(cands[1].cp_loss - cands[0].cp_loss), 1) if len(cands) >= 2 else 0.0
+
+        # Optional shallow-vs-deep horizon uncertainty (Russek et al. VoC Delta).
+        shallow_agrees: bool | None = None
+        depth_diff_cp: float | None = None
+        voc_delta_cp: float | None = None
+        if shallow_depth is not None and shallow_depth < d:
+            sh_raw = self._raw_analyse(board, int(shallow_depth), 1)
+            if sh_raw:
+                sh_uci = sh_raw[0]["uci"]
+                sh_cp_w = float(sh_raw[0]["eval_cp"])
+                sh_stm_cp = sh_cp_w if board.turn else -sh_cp_w
+                shallow_agrees = sh_uci == best.uci
+                depth_diff_cp = round(abs(deep_stm_cp - sh_stm_cp), 1)
+                if shallow_agrees:
+                    voc_delta_cp = 0.0
+                else:
+                    sh_hit = next((c for c in cands if c.uci == sh_uci), None)
+                    if sh_hit is not None:
+                        voc_delta_cp = round(float(sh_hit.cp_loss), 1)
+                    else:
+                        # Proxy from worst visible MultiPV loss + |deep-shallow| when outside top-K.
+                        voc_delta_cp = round(max(float(cands[-1].cp_loss), depth_diff_cp), 1)
+
         match_idx = next((i for i, c in enumerate(cands) if c.uci == mv.uci()), None)
         if match_idx is not None:
             played_eval = cands[match_idx]
@@ -471,7 +507,7 @@ class StockfishAdapter:
                     after_cp = 0.0
                 stm_wdl = (1.0, 0.0, 0.0) if (res == "1-0") == board.turn else ((0.0, 1.0, 0.0) if res == "1/2-1/2" else (0.0, 0.0, 1.0))
             else:
-                after_raw = self._raw_analyse(after, depth or self.depth, 1)
+                after_raw = self._raw_analyse(after, d, 1)
                 after_cp = after_raw[0]["eval_cp"] if after_raw else best.eval_cp
                 opp_wdl = after_raw[0]["wdl"] if after_raw else [0.33, 0.34, 0.33]
                 stm_wdl = (opp_wdl[2], opp_wdl[1], opp_wdl[0])
@@ -489,11 +525,17 @@ class StockfishAdapter:
             "played_san": canon_san,
             "best_san": best.san,
             "best_eval_cp": best.eval_cp,
+            "stm_eval_cp": round(deep_stm_cp, 1),
             "after_eval_cp": after_cp,
             "cp_loss": round(min(cp_loss, 1000.0), 1),
             "wdl_loss": round(min(wdl_loss, 1.0), 4),
             "rank": rank,
             "played_provocative": played_prov,
+            "search_nodes": search_nodes,
+            "top1_top2_gap_cp": top1_top2_gap,
+            "shallow_agrees": shallow_agrees,
+            "depth_diff_cp": depth_diff_cp,
+            "voc_delta_cp": voc_delta_cp,
             "candidates": [
                 {
                     "san": c.san,

@@ -16,8 +16,8 @@ Plugs into [mc/core.py](../core.py)'s Bayesian `ParticleFilter` and connects to 
 ## Modules
 
 - `model.py` — `ChessDecisionModel`, `GameContext`, `CandidateMove`, `wdl_probs()`.
-- `stockfish.py` — `StockfishAdapter`, SQLite `StockfishCache`, `UCI_ShowWDL`, auto move-trait extractor, optional `LichessCloudEvaluator`.
-- `analyze_sf.py` — resumable Stockfish game auditor (using pre-move `clocks[ply - 2]` and pre-game Elo) and empirical trait/`beta` fitter.
+- `stockfish.py` — `StockfishAdapter`, SQLite `StockfishCache`, `UCI_ShowWDL`, `search_nodes` complexity, `top1_top2_gap_cp`, shallow-vs-deep `depth_diff_cp` / `voc_delta_cp`, auto move-trait extractor, optional `LichessCloudEvaluator`.
+- `analyze_sf.py` — resumable Stockfish game auditor (`--all-h2h`, `--shallow-depth`, pre-move `clocks[ply - 2]`, `time_spent_sec`, `rating_drift`, `inter_game_gap_sec`), clock-complexity OLS, asymmetric `clock_pressure`/`eval_deficit` fit, Kendall's τ, perplexity, and paired z-tests.
 - `adapters.py` — pure-Python PGN parser (with `{[%clk ...]}` extraction), Chess.com/Lichess helpers, `create_stockfish_evaluator()`.
 - `fit.py` / `top20.py` / `export_match_sim.py` — pre-game-Elo archive loader, `player × White M1` reply repertoire models, and dashboard exporter.
 - `matchup.py` / `scenarios.py` / `cli.py` / `test_chess.py`.
@@ -31,7 +31,8 @@ python -m mc.chess.cli matchup --scenario opening --tc blitz --streak -2
 python -m mc.chess.cli infer --player hikaru --tc blitz
 python -m mc.chess.cli eval-fen --fen "rnbqkb1r/1p2pppp/p2p1n2/8/3NP3/2N5/PPP2PPP/R1BQKB1R w KQkq - 0 6" --depth 14
 python -m mc.chess.analyze_sf audit --h2h magnuscarlsen hikaru --min-ply 4 --max-ply 40 --depth 10
-python -m mc.chess.analyze_sf fit
+python -m mc.chess.analyze_sf audit --all-h2h --max-games 150 --min-ply 6 --max-ply 80 --stride 2 --depth 10 --shallow-depth 6 --out .local/chess/sf_h2h150.jsonl
+python -m mc.chess.analyze_sf fit --in .local/chess/sf_h2h150.jsonl --out .local/chess/sf_h2h150_fit.json
 ```
 
 ## Caveat

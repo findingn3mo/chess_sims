@@ -63,20 +63,27 @@ All raw archives are downloaded once from public endpoints into gitignored `.loc
 - Pre-game (`19,852` games): Elo-only **`0.690` LL** vs. Full **`0.686` LL** (previously `0.661` / `0.657` due to post-game Elo leakage).
 - Move 20 (`2,376` held-out White games reaching move 20): without clock **`0.698` LL** (`71.7%`) vs. with clock **`0.676` LL** (`72.9%`).
 
-**Stockfish 19 Real-Game Audit — 29 Magnus vs. Hikaru H2H games (`plies 4..40, depth=10, multipv=4`, pre-move clocks):**
-- Audited **`1,044`** moves (`890` inside MultiPV top-4; `1,195/1,195` cache hits on re-audit in `2.5s`).
-  - **Magnus Carlsen** (`522` moves): ACPL **`10.5`**, #1 match **`52.9%`**, blunder (`>=150cp`) **`0.4%`**, `clk>=60s` ACPL `9.8`.
-  - **Hikaru Nakamura** (`522` moves): ACPL **`12.7`**, #1 match **`48.3%`**, blunder **`1.0%`**, `clk>=60s` ACPL `11.4`.
-- Held-out choice prediction (`n_train=667, n_test=223`):
-  - `uniform`: LL `1.3863` · Acc `25.0%`
-  - `beta_only` (`beta=4.699`): LL `1.0044` · Acc `60.1%`
-  - **`beta_plus_traits` (`beta=2.829`)**: **LL `0.9928` · Acc `60.1%`**
-- Fitted empirical traits (learned from Stockfish MultiPV, zero hand-typing):
-  - **Hikaru:** `sharpness_pref +0.660`, `risk_appetite +0.133`, `endgame_grind -0.566`, `novelty_drive -0.552`, `time_trouble_calm +0.600`
-  - **Magnus:** `sharpness_pref +0.105`, `risk_appetite +0.033`, `endgame_grind +0.082`, `novelty_drive -1.058`, `time_trouble_calm +0.052`
+- **Stockfish 19 Step 4 Audit — 150 Top-19 H2H games (`plies 6..80, depth=10, shallow=6, stride=2, multipv=4`, pre-move clocks & pre-game Elo):**
+  - Audited **`5,044`** moves across all 19 GMs (`4,228` inside MultiPV top-4; chronological split `n_train=3,171, n_test=1,057`).
+
+| Model | Held-out LL | Perplexity | Top-1 Acc | Kendall's τ | Paired `z` vs `beta_only` |
+|---|---:|---:|---:|---:|---:|
+| `uniform` | `1.3769` | `3.962` | `25.3%` | — | — |
+| `beta_only` (`beta=1.983`) | `1.1109` | `3.037` | **`58.9%`** | `1.0000` | baseline |
+| `beta_plus_asym` (`beta=1.831`) | `1.0999` | `3.004` | **`58.9%`** | `0.9985` | `-0.0110` (`z=-2.45, p=0.0143`) |
+| `beta_plus_traits` (`beta=0.926`) | `1.0491` | `2.855` | `58.8%` | `0.9790` | `-0.0618` (`z=-5.11, p<0.0001`) |
+| **`beta_plus_traits_asym`** | **`1.0470`** | **`2.849`** | `58.7%` | `0.9783` | **`-0.0639` (`z=-5.35, p<0.0001`)** |
+
+  - **Clock-complexity OLS (`log1p(time_spent_sec)`, `n=4,499` fresh Stockfish 19 positions, `R²=0.2336`):** Every covariate from Russek et al. (`PMC12553403`) & EconStor DDM (`1801405433`) matches its predicted sign: `log1p_clock` **`+0.3797` (`t=+26.14`)**, `gap_100cp` **`-0.1389` (`t=-12.62`)**, `depth_diff_100cp` **`+0.3525` (`t=+7.46`)**, `log1p_knodes` **`+0.1388` (`t=+6.95`)**, `is_opening` **`-0.7331` (`t=-22.17`)**, `is_endgame` **`-0.0696` (`t=-2.30`)**.
+  - **Asymmetric behavioral coefficients (`beta_plus_asym`):** `eval_deficit_x_risk = +0.3539` (risk-seeking when losing), `same_session_streak_x_risk = +0.2493`, `clock_pressure_x_best = +0.6450` (leaning on obvious #1 under low clock), `log_knodes_x_cp_loss = +2.1501` (higher `cp_loss` in high-node complex positions), `clock_pressure_x_risk = +1.5936`.
+  - **Honest sign note:** `clock_pressure_x_risk` is **positive** (opposite of Carow & Witzig's strategic risk-aversion under time pressure) because `stockfish.py`'s `risk` feature includes `+0.45 * min(1, cp_loss / 120)` — blitz time-trouble inaccuracies mechanically raise `risk`. Separating pure strategic risk from blunder cost requires a `cp_loss`-free opponent-reply variance metric.
+
+**Earlier 29-game Magnus vs. Hikaru Stockfish 19 baseline (`plies 4..40, depth=10, multipv=4`, pre-move clocks):**
+- Audited **`1,044`** moves (`890` inside MultiPV top-4; `n_train=667, n_test=223`): `uniform` `1.3863` → `beta_only` `1.0044` (`60.1%`, `beta=4.699`) → `beta_plus_traits` **`0.9928`** (`60.1%`, `beta=2.829`).
+- Magnus (`522` moves): ACPL **`10.5`**, #1 **`52.9%`**, blunder `0.4%`; Hikaru (`522` moves): ACPL **`12.7`**, #1 **`48.3%`**, blunder `1.0%`.
 
 ### 4. Known Limitations
-- **Small Stockfish cohort so far:** The Stockfish fit covers 29 H2H games (`plies 4..40, depth=10`), leaving `n=0` low-clock (`<25s`) samples for Hikaru and sparse tilt samples.
+- **`risk` blends `cp_loss`:** `clock_pressure_x_risk` in Step 4 reflects both strategic risk and blitz time-trouble inaccuracies because `risk` includes `0.45 * min(1, cp_loss / 120)`.
 - **No Stockfish binary in repo:** Install Stockfish locally (on `PATH`, via `--stockfish-path`, or inside gitignored `.local/bin/`). Offline unit tests use a deterministic mock UCI engine and require no binary.
 - **Estimated opponent Elo:** Pre-game opponent Elo assumes symmetric change (`Δ_opp ≈ -Δ_me`) when only one player's archive is cached.
 - **Confounded move-20 clock lead:** A clock lead at move 20 correlates with winning, partly because already-better positions are faster to play.
@@ -92,7 +99,7 @@ Requires Python 3.9+ with `numpy`, `scipy`, and `chess` (`python-chess`).
 ```sh
 pip install -r requirements.txt
 
-# Run all 14 offline unit tests (no Stockfish binary required)
+# Run all 16 offline unit tests (no Stockfish binary required)
 python -m unittest mc.chess.test_chess -v
 
 # Compare deviation from engine best across time controls (illustrative archetypes)
@@ -112,5 +119,6 @@ python -m mc.chess.export_match_sim
 python -m mc.chess.cli eval-fen --fen "rnbqkb1r/1p2pppp/p2p1n2/8/3NP3/2N5/PPP2PPP/R1BQKB1R w KQkq - 0 6" --depth 14 --multipv 4
 python -m mc.chess.cli tree-fen --fen "rnbqkb1r/1p2pppp/p2p1n2/8/3NP3/2N5/PPP2PPP/R1BQKB1R w KQkq - 0 6" --white magnus --black hikaru --tc blitz --depth 2
 python -m mc.chess.analyze_sf audit --h2h magnuscarlsen hikaru --min-ply 4 --max-ply 40 --depth 10 --multipv 4
-python -m mc.chess.analyze_sf fit
+python -m mc.chess.analyze_sf audit --all-h2h --max-games 150 --min-ply 6 --max-ply 80 --stride 2 --depth 10 --shallow-depth 6 --multipv 4 --out .local/chess/sf_h2h150.jsonl
+python -m mc.chess.analyze_sf fit --in .local/chess/sf_h2h150.jsonl --out .local/chess/sf_h2h150_fit.json
 ```
