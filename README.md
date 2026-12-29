@@ -59,6 +59,17 @@ All raw archives are downloaded once from public endpoints into gitignored `.loc
 | **White M1** (`7,461 / 2,498`) | `1.9459` | `1.4721` (`43.7%`) | `1.2082` (`50.5%`) | — | **`1.1880` (`51.4%`)** |
 | **Black M1** (`7,409 / 2,482`) | `1.9459` | `1.8906` (`22.5%`) | `1.6478` (`34.3%`) | `1.3125` (`49.9%`) | **`1.2614` (`51.8%`)** |
 
+- **Strength-dependent hierarchical W/D/L Bradley-Terry (`strength_bt.py`, `arXiv:2505.24783` pattern; `19 GMs, n_train=7,461, n_test=2,498` deduplicated White-side pre-game-Elo games):**
+
+| Model | Held-out LL | Brier | Acc | `a0` / `a1` | `b0` / `b1` | Paired `z` vs `flat_bt` |
+|---|---:|---:|---:|---:|---:|---:|
+| `flat_bt` | `0.6979` | `0.3925` | `72.3%` | `+0.582` / `0` | `-1.199` / `0` | baseline |
+| `strength_bt` | `0.6977` | `0.3924` | `72.2%` | `+0.588` / `-0.013` | `-1.201` / `+0.015` | `-0.0002` (`z=-4.43, p<0.0001`) |
+| `strength_bt_tc` | `0.6901` | `0.3902` | `72.3%` | `+0.658` / `-0.006` | `-1.200` / `+0.462` | `-0.0078` (`z=-5.82, p<0.0001`) |
+| **`strength_bt_hier_tc`** | **`0.6892`** | **`0.3899`** | **`72.3%`** | `+0.703` / `-0.047` | `-1.205` / **`+0.514`** | **`-0.0087` (`z=-5.54, p<0.0001`)** |
+
+  - Controlling for time control exposes strong draw scaling (`b1 = +0.514`): evenly-matched implied draw rate rises from **`5.0%`** (`low_-2`) → **`12.9%`** (`avg_0`) → **`29.3%`** (`elite_+2`), beating `flat_bt` in both `bullet` (`0.6716 → 0.6603`, `n=888`) and `blitz` (`0.7124 → 0.7052`, `n=1,610`). Note: White's baseline advantage (`a0 = +0.703`) is larger in online fast chess than classical US Open (`+0.363`), while `a1 = -0.047` narrows slightly at elite strength (vs classical `+0.037`).
+
 **W/D/L outcome models (`export_match_sim.py`, PR #2 pre-game ratings & move-20 clock):**
 - Pre-game (`19,852` games): Elo-only **`0.690` LL** vs. Full **`0.686` LL** (previously `0.661` / `0.657` due to post-game Elo leakage).
 - Move 20 (`2,376` held-out White games reaching move 20): without clock **`0.698` LL** (`71.7%`) vs. with clock **`0.676` LL** (`72.9%`).
@@ -99,7 +110,7 @@ Requires Python 3.9+ with `numpy`, `scipy`, and `chess` (`python-chess`).
 ```sh
 pip install -r requirements.txt
 
-# Run all 16 offline unit tests (no Stockfish binary required)
+# Run all 17 offline unit tests (no Stockfish binary required)
 python -m unittest mc.chess.test_chess -v
 
 # Compare deviation from engine best across time controls (illustrative archetypes)
@@ -114,6 +125,7 @@ python -m mc.chess.fit fit --users magnuscarlsen hikaru
 python -m mc.chess.top20 fetch --limit 20 --months 8 --max-games 1200
 python -m mc.chess.top20 analyze
 python -m mc.chess.export_match_sim
+python -m mc.chess.strength_bt --cache-dir .local/chess --out .local/chess/strength_bt_summary.json
 
 # Stockfish UCI commands (requires local Stockfish binary)
 python -m mc.chess.cli eval-fen --fen "rnbqkb1r/1p2pppp/p2p1n2/8/3NP3/2N5/PPP2PPP/R1BQKB1R w KQkq - 0 6" --depth 14 --multipv 4

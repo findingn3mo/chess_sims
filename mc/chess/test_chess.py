@@ -403,6 +403,35 @@ class ChessModelTest(unittest.TestCase):
         self.assertLess(fit_res["metrics"]["beta_plus_asym"]["ll"], fit_res["metrics"]["beta_only"]["ll"])
         self.assertIsNotNone(fit_res["metrics"]["beta_plus_asym"]["kendall_tau"])
 
+    def test_strength_dependent_wdl_bt_recovers_draw_scaling(self):
+        from mc.chess.fit import GameRecord
+        from mc.chess.strength_bt import _softmax3, fit_strength_bt_model, predict_strength_bt
+
+        rng = np.random.default_rng(17)
+        recs = []
+        # Synthetic players spanning Elo 2200..3300 where higher average Elo draws more often (beta1 > 0).
+        for i in range(400):
+            base = float(rng.uniform(2200, 3300))
+            diff = float(rng.normal(0, 120))
+            w_elo = int(round(base + diff / 2))
+            b_elo = int(round(base - diff / 2))
+            z_w = (w_elo - 2750.0) / 300.0
+            z_b = (b_elo - 2750.0) / 300.0
+            zb = 0.5 * (z_w + z_b)
+            # True data-generating parameters: gamma=0.9, alpha0=0.4, beta0=-0.6, beta1=+0.7
+            pr = _softmax3(np.array([[0.9 * z_w + 0.1, zb - 0.6 + 0.7 * zb, 0.9 * z_b - 0.1]]))[0]
+            res = str(rng.choice(["win", "draw", "loss"], p=pr))
+            recs.append(GameRecord("p1" if i % 2 == 0 else "p2", i, "blitz", "white", w_elo, b_elo, res, 0, ["e4", "e5", "Nf3", "Nc6", "Bb5", "a6"], "opp", None))
+
+        tr, te = recs[:300], recs[300:]
+        m_flat = fit_strength_bt_model(tr, te, ["p1", "p2"], use_strength_slope=False, use_player_u=False, use_tc=False)
+        m_str = fit_strength_bt_model(tr, te, ["p1", "p2"], use_strength_slope=True, use_player_u=True, use_tc=False, l2_u=10.0)
+        self.assertGreater(m_str["params"]["beta1"], 0.25)
+        self.assertGreater(m_str["implied_even_wdl"]["elite_+2"]["draw"], m_str["implied_even_wdl"]["low_-2"]["draw"])
+        self.assertLess(m_str["ll"], m_flat["ll"])
+        p_out = predict_strength_bt(m_str, 3000, 3000, "p1", "p2", "blitz")
+        self.assertAlmostEqual(sum(p_out.values()), 1.0, places=6)
+
 
 if __name__ == "__main__":
     unittest.main()
