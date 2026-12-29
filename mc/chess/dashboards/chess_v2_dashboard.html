@@ -133,18 +133,18 @@ svg text { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-seri
     <div class="kpis" id="kpi-row"></div>
     <div class="card">
       <h2>Move-Choice Model Ladder — MultiPV Top-4 Held-Out Comparison</h2>
-      <div class="sub" style="margin-bottom:10px">Chronological 75/25 split (n_train = 3,171, n_test = 1,057 across 150 balanced Top-19 H2H games, plies 6..80, depth=10, shallow=6). Lower LL &amp; Perplexity are better.</div>
+      <div class="sub" style="margin-bottom:10px">Chronological 75/25 split (n_train = 3,171, n_test = 1,057 across 150 balanced Top-19 H2H games, plies 6..80, depth=10, shallow=6). <strong>LL</strong> = log-loss (lower is better) · <strong>Perplexity</strong> = effective number of choices · <strong>Kendall's τ</strong> = rank agreement with Stockfish.</div>
       <div id="ladder-bars" style="margin-bottom:14px"></div>
       <table id="ladder-table">
         <thead>
           <tr>
             <th>Model</th>
-            <th class="num">LL</th>
-            <th class="num">Perplexity</th>
-            <th class="num">Top-1 Acc</th>
-            <th class="num">Kendall's τ</th>
-            <th class="num">Δ vs Step 4 Best</th>
-            <th>Key Params</th>
+            <th class="num" title="Negative log-likelihood of the actual move played (lower is better)">Log-Loss</th>
+            <th class="num" title="exp(LL): average number of equally likely candidate moves (lower is better)">Perplexity</th>
+            <th class="num" title="How often the model's #1 pick matches the GM's actual move">Top-1 Acc</th>
+            <th class="num" title="Rank correlation between predicted move scores and Stockfish's ranking (1.0 = pure engine)">Engine τ</th>
+            <th class="num" title="Improvement vs Engine + Style + Pressure baseline (negative = better)">Δ vs Step 4</th>
+            <th>Key Weights</th>
           </tr>
         </thead>
         <tbody></tbody>
@@ -237,13 +237,13 @@ svg text { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-seri
           <table id="gm-table">
             <thead>
               <tr>
-                <th class="sortable" data-k="player">GM</th>
+                <th class="sortable" data-k="player">GM (Name / @handle)</th>
                 <th class="sortable num" data-k="moves">Moves</th>
-                <th class="sortable num" data-k="acpl">ACPL</th>
-                <th class="sortable num" data-k="best">Best #1%</th>
-                <th class="sortable num" data-k="blnd">Blnd ≥150</th>
-                <th class="sortable num" data-k="lowclk">Clk&lt;25s</th>
-                <th class="sortable num" data-k="u">BT u_i</th>
+                <th class="sortable num" data-k="acpl" title="Average centipawn loss per move (lower is better)">ACPL</th>
+                <th class="sortable num" data-k="best" title="Percent of moves matching Stockfish's #1 choice">Best #1%</th>
+                <th class="sortable num" data-k="blnd" title="Percent of moves losing 150+ centipawns">Blnd ≥150</th>
+                <th class="sortable num" data-k="lowclk" title="ACPL when player had under 25 seconds left before moving">Clk&lt;25s</th>
+                <th class="sortable num" data-k="u" title="Bradley-Terry residual vs pre-game Elo (+ outperforms Elo)">vs. Elo</th>
               </tr>
             </thead>
             <tbody></tbody>
@@ -263,18 +263,18 @@ svg text { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-seri
   <section id="tab-clock" class="tab-pane">
     <div class="grid2">
       <div class="card">
-        <h2>Clock-Complexity OLS (<code>log1p(time_spent_sec)</code>)</h2>
+        <h2>Thinking-Time Complexity Regression (OLS)</h2>
         <div class="sub" style="margin-bottom:10px" id="ols-sub"></div>
         <table id="ols-table">
           <thead>
-            <tr><th>Covariate</th><th class="num">Coef</th><th class="num">SE</th><th class="num">t-stat</th><th>Effect</th></tr>
+            <tr><th>Factor (What It Measures)</th><th class="num">Coef</th><th class="num">SE</th><th class="num">t-stat</th><th>Effect</th></tr>
           </thead>
           <tbody></tbody>
         </table>
       </div>
       <div class="card">
-        <h2>Asymmetric Behavioral &amp; Complexity Effects (<code>beta_plus_asym</code>)</h2>
-        <div class="sub" style="margin-bottom:10px">Separates clock pressure, eval deficit, search-node complexity, and session-controlled streak tilt.</div>
+        <h2>Asymmetric Behavior &amp; Pressure Effects</h2>
+        <div class="sub" style="margin-bottom:10px">How low clock time, losing positions, hard boards, and losing streaks shift move choice relative to Stockfish baseline.</div>
         <div id="asym-bars"></div>
         <div class="caveat">
           <strong>Important sign caveat:</strong> <code>clock_pressure_x_risk</code> is positive (<code>+1.5936</code>, opposite of Carow &amp; Witzig's strategic risk-aversion under time pressure) because <code>stockfish.py</code>'s <code>risk</code> feature blends <code>+0.45 × min(1, cp_loss/120)</code>. Blitz time-trouble inaccuracies mechanically inflate <code>risk</code>; isolating pure strategic risk requires a <code>cp_loss</code>-free opponent-reply variance metric.
@@ -309,13 +309,15 @@ svg text { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-seri
         <h2>Nested Model Benchmark (19 GMs · 7,461 train / 2,498 test)</h2>
         <table id="bt-table">
           <thead>
-            <tr><th>Model</th><th class="num">LL</th><th class="num">Brier</th><th class="num">Acc</th><th class="num">α0 / α1</th><th class="num">β0 / β1</th><th class="num">z vs flat</th></tr>
+            <tr><th>Model</th><th class="num">LL</th><th class="num">Brier</th><th class="num">Acc</th><th class="num" title="White advantage baseline (α0) and slope with Elo (α1)">White Edge (α0 / α1)</th><th class="num" title="Draw propensity baseline (β0) and slope with Elo (β1)">Draw Scale (β0 / β1)</th><th class="num">z vs base</th></tr>
           </thead>
           <tbody></tbody>
         </table>
+        <div class="sub" style="margin-top:8px"><strong>How to read α / β:</strong> <code>α0</code> = baseline White advantage (+ favors White), <code>α1</code> = how White's edge changes at higher Elo, <code>β0</code> = baseline draw odds, <code>β1</code> = how strongly draws rise with Elo (+0.514 = big rise from 5% to 29%).</div>
       </div>
       <div class="card">
-        <h2>Hierarchical Player Residuals (<code>u_i</code>, Elo-adjusted)</h2>
+        <h2>Performance vs. Elo (Hierarchical Player Residuals)</h2>
+        <div class="sub" style="margin-bottom:10px">Real GM name + <code>@handle</code>. <span style="color:var(--good)">Green (+)</span> outperforms pre-game Elo rating; <span style="color:var(--bad)">red (−)</span> scores slightly below Elo expectation.</div>
         <div id="bt-u-bars"></div>
       </div>
     </div>
@@ -326,6 +328,46 @@ svg text { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-seri
 <script>
 const DATA = JSON.parse(document.getElementById("payload").textContent);
 const M = DATA.match, SF = DATA.sf, BT = DATA.bt, MAIA = DATA.maia, POP = DATA.pop;
+const GM_NAMES = Object.fromEntries(M.players.map(p => [p.u, p.name]));
+function gmFull(u) { return GM_NAMES[u] || u; }
+function gmShort(u) {
+  const n = gmFull(u);
+  const parts = n.split(" ");
+  if (parts.length <= 1) return n;
+  return parts[parts.length - 1] === "V" || parts[parts.length - 1] === "Oro" ? n : parts[parts.length - 1];
+}
+
+// Plain-English label + annotation dictionaries
+const TRAIT_META = {
+  risk_appetite: ["Risk Appetite", "Higher = prefers sharper, draw-lowering lines"],
+  sharpness_pref: ["Sharpness Preference", "Higher = tactical tension, checks & captures"],
+  endgame_grind: ["Endgame Grind", "Higher = nurses small edges into endgames"],
+  novelty_drive: ["Novelty Drive", "Higher = tries non-#1 opening sidelines"],
+  tilt_sensitivity: ["Tilt Sensitivity", "Higher = counter-punches after losses/provocation"],
+  time_trouble_calm: ["Time-Trouble Calm", "Higher = stays accurate when low on clock"],
+};
+const OLS_META = {
+  intercept: ["Baseline", "Average log(1 + sec/move) in middlegame"],
+  log1p_clock: ["Remaining Clock Time", "log(1 + seconds left) before moving"],
+  log1p_knodes: ["Position Complexity", "log(1 + Stockfish k-nodes) at depth 10"],
+  gap_100cp: ["Move Obviousness (Top1–Top2 Gap)", "Eval drop from #1 to #2 move (per 100 cp)"],
+  depth_diff_100cp: ["Horizon Surprise (Depth 10 vs 6)", "Eval shift between shallow & deep search"],
+  is_opening: ["Opening Phase", "Early book / prepared moves"],
+  is_endgame: ["Endgame Phase", "Simplified low-material positions"],
+};
+const ASYM_META = {
+  clock_pressure_x_risk: ["Time Pressure × Risky Move", "Effect of low clock on higher-risk choices*"],
+  eval_deficit_x_risk: ["Losing Position × Risky Move", "Risk-seeking when behind on the board"],
+  log_knodes_x_cp_loss: ["Complexity × Mistake Size", "Larger cp loss in high-node complex boards"],
+  clock_pressure_x_best: ["Time Pressure × Engine #1", "Leaning on the obvious #1 when short on time"],
+  same_session_streak_x_risk: ["Losing Streak × Risky Move", "Same-session tilt shift (≤10 min gap)"],
+};
+const BT_META = {
+  flat_bt: ["Fixed-Draw Baseline", "No strength or time-control scaling"],
+  strength_bt: ["+ Strength Scaling", "White edge & draw odds vary with Elo"],
+  strength_bt_tc: ["+ Time-Control Shifts", "Separate Bullet / Blitz / Rapid intercepts"],
+  strength_bt_hier_tc: ["Full Hierarchical BT", "+ per-GM Elo-adjusted residuals"],
+};
 
 // --- Tab switching ---
 document.querySelectorAll("nav.tabs button").forEach(btn => {
@@ -367,28 +409,28 @@ document.getElementById("kpi-row").innerHTML = kpis.map(([l, v, n]) =>
 ).join("");
 
 const ladderRows = [
-  ["uniform (4-way)", SF.metrics.uniform.ll, SF.metrics.uniform.ppl, SF.metrics.uniform.acc, null, null, "equal 1/K baseline"],
-  ["beta_only (SF cp_loss)", MAIA.metrics.beta_only.ll, MAIA.metrics.beta_only.ppl, MAIA.metrics.beta_only.acc, MAIA.metrics.beta_only.kendall_tau, MAIA.paired_z_vs_step4_best.beta_only, `β=${MAIA.metrics.beta_only.params.beta_sf}`],
-  ["beta_plus_traits (Step 4)", MAIA.metrics.beta_plus_traits.ll, MAIA.metrics.beta_plus_traits.ppl, MAIA.metrics.beta_plus_traits.acc, MAIA.metrics.beta_plus_traits.kendall_tau, MAIA.paired_z_vs_step4_best.beta_plus_traits, `β=${MAIA.metrics.beta_plus_traits.params.beta_sf} + 6 traits`],
-  ["beta_plus_traits_asym (Step 4)", MAIA.metrics.beta_plus_traits_asym.ll, MAIA.metrics.beta_plus_traits_asym.ppl, MAIA.metrics.beta_plus_traits_asym.acc, MAIA.metrics.beta_plus_traits_asym.kendall_tau, null, "Step 4 baseline"],
-  ["maia3_only (human prior)", MAIA.metrics.maia3_only.ll, MAIA.metrics.maia3_only.ppl, MAIA.metrics.maia3_only.acc, MAIA.metrics.maia3_only.kendall_tau, MAIA.paired_z_vs_step4_best.maia3_only, `w_m=${MAIA.metrics.maia3_only.params.w_maia}`],
-  ["beta_plus_maia3", MAIA.metrics.beta_plus_maia3.ll, MAIA.metrics.beta_plus_maia3.ppl, MAIA.metrics.beta_plus_maia3.acc, MAIA.metrics.beta_plus_maia3.kendall_tau, MAIA.paired_z_vs_step4_best.beta_plus_maia3, `β=${MAIA.metrics.beta_plus_maia3.params.beta_sf}, w_m=${MAIA.metrics.beta_plus_maia3.params.w_maia}`],
-  ["beta_plus_maia3_traits", MAIA.metrics.beta_plus_maia3_traits.ll, MAIA.metrics.beta_plus_maia3_traits.ppl, MAIA.metrics.beta_plus_maia3_traits.acc, MAIA.metrics.beta_plus_maia3_traits.kendall_tau, MAIA.paired_z_vs_step4_best.beta_plus_maia3_traits, `β=${MAIA.metrics.beta_plus_maia3_traits.params.beta_sf}, w_m=${MAIA.metrics.beta_plus_maia3_traits.params.w_maia}`],
-  ["beta_plus_maia3_traits_asym", MAIA.metrics.beta_plus_maia3_traits_asym.ll, MAIA.metrics.beta_plus_maia3_traits_asym.ppl, MAIA.metrics.beta_plus_maia3_traits_asym.acc, MAIA.metrics.beta_plus_maia3_traits_asym.kendall_tau, MAIA.paired_z_vs_step4_best.beta_plus_maia3_traits_asym, `w_m=${MAIA.metrics.beta_plus_maia3_traits_asym.params.w_maia} + traits + asym`],
+  ["Random Guess (Uniform)", "equal 1-in-K baseline", SF.metrics.uniform.ll, SF.metrics.uniform.ppl, SF.metrics.uniform.acc, null, null, "1 / K"],
+  ["Engine Only (Stockfish)", "pure centipawn-loss softmax", MAIA.metrics.beta_only.ll, MAIA.metrics.beta_only.ppl, MAIA.metrics.beta_only.acc, MAIA.metrics.beta_only.kendall_tau, MAIA.paired_z_vs_step4_best.beta_only, `β=${MAIA.metrics.beta_only.params.beta_sf}`],
+  ["Engine + Player Style", "Stockfish + 6 personal traits", MAIA.metrics.beta_plus_traits.ll, MAIA.metrics.beta_plus_traits.ppl, MAIA.metrics.beta_plus_traits.acc, MAIA.metrics.beta_plus_traits.kendall_tau, MAIA.paired_z_vs_step4_best.beta_plus_traits, `β=${MAIA.metrics.beta_plus_traits.params.beta_sf} + 6 traits`],
+  ["Engine + Style + Pressure", "adds clock, eval & node effects", MAIA.metrics.beta_plus_traits_asym.ll, MAIA.metrics.beta_plus_traits_asym.ppl, MAIA.metrics.beta_plus_traits_asym.acc, MAIA.metrics.beta_plus_traits_asym.kendall_tau, null, "Step 4 baseline"],
+  ["Human Prior Only (Maia-3)", "Chessformer neural move prior", MAIA.metrics.maia3_only.ll, MAIA.metrics.maia3_only.ppl, MAIA.metrics.maia3_only.acc, MAIA.metrics.maia3_only.kendall_tau, MAIA.paired_z_vs_step4_best.maia3_only, `w_m=${MAIA.metrics.maia3_only.params.w_maia}`],
+  ["Engine + Human Prior", "Stockfish cost + Maia-3 intuition", MAIA.metrics.beta_plus_maia3.ll, MAIA.metrics.beta_plus_maia3.ppl, MAIA.metrics.beta_plus_maia3.acc, MAIA.metrics.beta_plus_maia3.kendall_tau, MAIA.paired_z_vs_step4_best.beta_plus_maia3, `β=${MAIA.metrics.beta_plus_maia3.params.beta_sf}, w_m=${MAIA.metrics.beta_plus_maia3.params.w_maia}`],
+  ["Engine + Maia-3 + Style", "adds 6 player traits over Maia-3", MAIA.metrics.beta_plus_maia3_traits.ll, MAIA.metrics.beta_plus_maia3_traits.ppl, MAIA.metrics.beta_plus_maia3_traits.acc, MAIA.metrics.beta_plus_maia3_traits.kendall_tau, MAIA.paired_z_vs_step4_best.beta_plus_maia3_traits, `β=${MAIA.metrics.beta_plus_maia3_traits.params.beta_sf}, w_m=${MAIA.metrics.beta_plus_maia3_traits.params.w_maia}`],
+  ["Full Model (All Signals)", "Maia-3 + Stockfish + Style + Pressure", MAIA.metrics.beta_plus_maia3_traits_asym.ll, MAIA.metrics.beta_plus_maia3_traits_asym.ppl, MAIA.metrics.beta_plus_maia3_traits_asym.acc, MAIA.metrics.beta_plus_maia3_traits_asym.kendall_tau, MAIA.paired_z_vs_step4_best.beta_plus_maia3_traits_asym, `w_m=${MAIA.metrics.beta_plus_maia3_traits_asym.params.w_maia} + traits + asym`],
 ];
 
-document.getElementById("ladder-bars").innerHTML = ladderRows.map(([name, ll, , acc], idx) => {
+document.getElementById("ladder-bars").innerHTML = ladderRows.map(([name, , ll, , acc], idx) => {
   const pct = Math.max(10, Math.min(100, (ll / 1.45) * 100));
   const col = idx >= 5 ? "#34d399" : idx === 4 ? "#a78bfa" : idx >= 2 ? "#38bdf8" : "#64748b";
-  return `<div class="tree-row"><div style="width:230px;color:${idx===7?'#fff':'var(--muted)'};font-weight:${idx===7?700:400}">${name}</div>
+  return `<div class="tree-row"><div style="width:225px;color:${idx===7?'#fff':'var(--muted)'};font-weight:${idx===7?700:400}">${name}</div>
     <div class="bar-wrap" style="flex:1"><div class="bar" style="width:${pct.toFixed(1)}%;background:${col}"></div></div>
     <div class="mono" style="width:60px;text-align:right">${ll.toFixed(4)}</div>
     <div class="mono" style="width:52px;text-align:right;color:var(--muted)">${fmtPct(acc)}</div></div>`;
 }).join("");
 
-document.querySelector("#ladder-table tbody").innerHTML = ladderRows.map(([name, ll, ppl, acc, tau, z, note], idx) => {
+document.querySelector("#ladder-table tbody").innerHTML = ladderRows.map(([name, desc, ll, ppl, acc, tau, z, note], idx) => {
   const zTxt = z ? `<span class="badge ${z.mean_diff < -0.01 ? 'b-good' : z.mean_diff > 0.01 ? 'b-bad' : 'b-info'}">${z.mean_diff >= 0 ? '+' : ''}${z.mean_diff.toFixed(4)} (z=${z.z.toFixed(2)})</span>` : `<span class="badge b-info">ref</span>`;
-  return `<tr class="${idx >= 6 ? 'highlight' : ''}"><td><strong>${name}</strong></td>
+  return `<tr class="${idx >= 6 ? 'highlight' : ''}"><td><strong>${name}</strong><div style="font-size:11px;color:var(--muted)">${desc}</div></td>
     <td class="num mono">${ll.toFixed(4)}</td><td class="num mono">${ppl.toFixed(3)}</td>
     <td class="num mono">${fmtPct(acc)}</td><td class="num mono">${tau == null ? '—' : tau.toFixed(3)}</td>
     <td class="num">${zTxt}</td><td class="mono" style="color:var(--muted);font-size:11.5px">${note}</td></tr>`;
@@ -547,15 +589,14 @@ const gmRows = Object.entries(SF.player_stats).map(([u, st]) => ({
   st,
 }));
 let sortK = "acpl", sortDir = 1, selGM = "magnuscarlsen";
-function renderDiverging(container, entries, maxAbs) {
+function renderDiverging(container, entries, maxAbs, labelW = 215) {
   container.innerHTML = entries.map(([label, val, note]) => {
     const pct = Math.min(50, Math.abs(val) / maxAbs * 50);
     const left = val >= 0 ? 50 : 50 - pct;
     const col = val >= 0 ? "#34d399" : "#f87171";
-    return `<div class="tree-row"><div style="width:170px;color:var(--muted)">${label}</div>
+    return `<div class="tree-row" style="margin:6px 0"><div style="width:${labelW}px;line-height:1.25">${label}${note ? `<div style="font-size:10.8px;color:#7c8fa8">${note}</div>` : ''}</div>
       <div class="bar-div" style="flex:1"><div class="mid"></div><div class="fill" style="left:${left}%;width:${pct}%;background:${col}"></div></div>
-      <div class="mono" style="width:66px;text-align:right">${val >= 0 ? '+' : ''}${val.toFixed(3)}</div>
-      ${note ? `<div class="mono" style="width:68px;text-align:right;color:#64748b;font-size:11px">${note}</div>` : ''}</div>`;
+      <div class="mono" style="width:62px;text-align:right">${val >= 0 ? '+' : ''}${val.toFixed(3)}</div></div>`;
   }).join("");
 }
 function renderTraitPanel(u) {
@@ -563,9 +604,12 @@ function renderTraitPanel(u) {
   const tr = SF.fitted_traits[u] || {}, st = SF.player_stats[u];
   const entries = Object.entries(tr);
   const maxAbs = Math.max(0.5, ...entries.map(e => Math.abs(e[1])));
-  document.getElementById("trait-title").textContent = `${u} — Fitted Empirical Traits`;
+  document.getElementById("trait-title").textContent = `${gmFull(u)} (@${u})`;
   document.getElementById("trait-sub").textContent = `${st.moves} audited moves · median cp loss ${st.median_cp_loss} · mean WDL loss ${st.mean_wdl_loss.toFixed(4)}`;
-  renderDiverging(document.getElementById("trait-bars"), entries.map(([k, v]) => [k, v, null]), maxAbs);
+  renderDiverging(document.getElementById("trait-bars"), entries.map(([k, v]) => {
+    const meta = TRAIT_META[k] || [k, ""];
+    return [`<strong>${meta[0]}</strong>`, v, meta[1]];
+  }), maxAbs, 210);
   document.getElementById("trait-stats").innerHTML = `<table><tbody>
     <tr><td>ACPL (&lt;25s clock, n=${st.n_low_clk})</td><td class="num mono">${st.acpl_low_clk_lt25s == null ? '—' : st.acpl_low_clk_lt25s.toFixed(1)}</td></tr>
     <tr><td>ACPL (≥60s clock, n=${st.n_high_clk})</td><td class="num mono">${st.acpl_high_clk_ge60s == null ? '—' : st.acpl_high_clk_ge60s.toFixed(1)}</td></tr>
@@ -577,7 +621,7 @@ function renderGMTable() {
   gmRows.sort((a, b) => (a[sortK] < b[sortK] ? -1 : a[sortK] > b[sortK] ? 1 : 0) * sortDir);
   document.querySelector("#gm-table tbody").innerHTML = gmRows.map(r =>
     `<tr class="clickable ${r.player === selGM ? 'selected' : ''}" data-u="${r.player}">
-      <td><strong>${r.player}</strong></td>
+      <td><strong>${gmFull(r.player)}</strong><div style="font-size:10.8px;color:var(--muted)">@${r.player}</div></td>
       <td class="num mono">${r.moves}</td><td class="num mono">${r.acpl.toFixed(1)}</td>
       <td class="num mono">${fmtPct(r.best)}</td><td class="num mono">${fmtPct(r.blnd)}</td>
       <td class="num mono">${r.lowclkRaw == null ? '—' : r.lowclkRaw.toFixed(1)}</td>
@@ -600,12 +644,7 @@ function jumpToPlayer(u) {
   document.querySelectorAll("nav.tabs button").forEach(b => b.classList.toggle("active", b.dataset.tab === "players"));
   document.querySelectorAll(".tab-pane").forEach(p => p.classList.toggle("active", p.id === "tab-players"));
 }
-function shortName(u) {
-  return u.replace("magnuscarlsen","Magnus").replace("javokhir_sindarov05","Sindarov").replace("polish_fighter3000","PolishF")
-    .replace("chesswarrior7197","ChessWar").replace("philippians46","Phil46").replace("firouzja2003","Firouzja")
-    .replace("hansontwitch","Hanson").replace("sina-movahed","Movahed").replace("gmbrewchess","Brew")
-    .replace("faustinooro","Faustino").replace("vi_pranav","Pranav").replace("rpragchess","Pragg");
-}
+function shortName(u) { return gmShort(u); }
 (function renderPopulation() {
   const ld = POP.pca_loadings;
   const topPC = obj => Object.entries(obj).sort((a,b)=>Math.abs(b[1])-Math.abs(a[1])).slice(0,2).map(([k,v])=>`${k.replace('_pref','').replace('_drive','').replace('_sensitivity','')} (${v>=0?'+':''}${v.toFixed(2)})`).join(", ");
@@ -624,7 +663,7 @@ function shortName(u) {
     const col = p.bt_u >= 0.04 ? "#34d399" : p.bt_u <= -0.04 ? "#f87171" : "#38bdf8";
     const cx=sx(p.x).toFixed(1), cy=sy(p.y).toFixed(1);
     return `<g class="pop-dot" data-u="${p.u}" style="cursor:pointer">
-      <title>${p.u} | moves=${p.moves} | ACPL=${p.acpl} | #1=${fmtPct(p.best)} | BT u=${p.bt_u>=0?'+':''}${p.bt_u.toFixed(3)}</title>
+      <title>${gmFull(p.u)} (@${p.u}) | moves=${p.moves} | ACPL=${p.acpl} | #1=${fmtPct(p.best)} | vs Elo=${p.bt_u>=0?'+':''}${p.bt_u.toFixed(3)}</title>
       <circle cx="${cx}" cy="${cy}" r="${r.toFixed(1)}" fill="${col}" fill-opacity="0.72" stroke="#0b1018" stroke-width="1.2"/>
       <text x="${(+cx + r + 3).toFixed(1)}" y="${(+cy + 3.5).toFixed(1)}" fill="#cbd5e1" font-size="10">${shortName(p.u)}</text>
     </g>`;
@@ -648,7 +687,7 @@ function shortName(u) {
     const col = p.blnd <= 0.025 ? "#34d399" : p.blnd <= 0.05 ? "#38bdf8" : "#f87171";
     const cx=ax(p.acpl).toFixed(1), cy=ay(p.best).toFixed(1);
     return `<g class="pop-dot" data-u="${p.u}" style="cursor:pointer">
-      <title>${p.u} | ACPL=${p.acpl} | #1=${fmtPct(p.best)} | blnd=${fmtPct(p.blnd)} | n=${p.moves}</title>
+      <title>${gmFull(p.u)} (@${p.u}) | ACPL=${p.acpl} | #1=${fmtPct(p.best)} | blnd=${fmtPct(p.blnd)} | n=${p.moves}</title>
       <circle cx="${cx}" cy="${cy}" r="${r.toFixed(1)}" fill="${col}" fill-opacity="0.72" stroke="#0b1018" stroke-width="1.2"/>
       <text x="${(+cx + r + 3).toFixed(1)}" y="${(+cy + 3.5).toFixed(1)}" fill="#cbd5e1" font-size="10">${shortName(p.u)}</text>
     </g>`;
@@ -673,7 +712,7 @@ function shortName(u) {
   const dLines = clkRows.map((r,i) => {
     const y = dT + 14 + i*26;
     const lc = r.diff > 15 ? "#f87171" : r.diff < 0 ? "#34d399" : "#fbbf24";
-    return `<g><title>${r.u}: ≥60s ACPL=${r.hi} vs <25s ACPL=${r.lo} (n=${r.nlo})</title>
+    return `<g><title>${gmFull(r.u)} (@${r.u}): ≥60s ACPL=${r.hi} vs <25s ACPL=${r.lo} (n=${r.nlo})</title>
       <text x="${dL-8}" y="${y+3.5}" fill="#cbd5e1" font-size="10.5" text-anchor="end">${shortName(r.u)} (${r.nlo})</text>
       <line x1="${dx(r.hi)}" y1="${y}" x2="${dx(r.lo)}" y2="${y}" stroke="${lc}" stroke-width="2.5"/>
       <circle cx="${dx(r.hi)}" cy="${y}" r="4.5" fill="#38bdf8"/>
@@ -718,30 +757,38 @@ function shortName(u) {
   document.getElementById("dist-bars").innerHTML = rankBar + cBars;
 })();
 
-// --- TAB 4: CLOCK COMPLEXITY & ASYMMETRIC RISK ---
+// --- TAB 5: CLOCK COMPLEXITY & ASYMMETRIC RISK ---
 const creg = SF.complexity_regression;
-document.getElementById("ols-sub").textContent = `n = ${creg.n.toLocaleString()} fresh Stockfish 19 positions (excluding stale zero-node cache rows) · R² = ${creg.r2.toFixed(4)}`;
+document.getElementById("ols-sub").textContent = `Predicting log(1 + seconds spent per move) · n = ${creg.n.toLocaleString()} fresh Stockfish 19 positions · R² = ${creg.r2.toFixed(4)} (${(creg.r2*100).toFixed(1)}% variance explained)`;
 document.querySelector("#ols-table tbody").innerHTML = Object.entries(creg.coefs).map(([k, c]) => {
+  const [label, desc] = OLS_META[k] || [k, ""];
   const sig = Math.abs(c.t) >= 2.0 ? (c.coef > 0 ? '<span class="badge b-good">+ thinks longer</span>' : '<span class="badge b-info">− thinks faster</span>') : '<span class="badge b-warn">n.s.</span>';
-  return `<tr><td class="mono">${k}</td><td class="num mono">${c.coef >= 0 ? '+' : ''}${c.coef.toFixed(4)}</td>
+  return `<tr><td><strong>${label}</strong><div style="font-size:11px;color:var(--muted)">${desc}</div></td>
+    <td class="num mono">${c.coef >= 0 ? '+' : ''}${c.coef.toFixed(4)}</td>
     <td class="num mono">${c.se.toFixed(4)}</td><td class="num mono"><strong>${c.t >= 0 ? '+' : ''}${c.t.toFixed(2)}</strong></td><td>${sig}</td></tr>`;
 }).join("");
 const aEntries = Object.entries(SF.asym_coefs_only);
-renderDiverging(document.getElementById("asym-bars"), aEntries.map(([k, v]) => [k, v, null]), Math.max(1.0, ...aEntries.map(e => Math.abs(e[1]))));
+renderDiverging(document.getElementById("asym-bars"), aEntries.map(([k, v]) => {
+  const [label, desc] = ASYM_META[k] || [k, ""];
+  return [`<strong>${label}</strong>`, v, desc];
+}), Math.max(1.0, ...aEntries.map(e => Math.abs(e[1]))), 220);
 
-// --- TAB 5: STRENGTH-BT DRAW SCALING ---
+// --- TAB 6: STRENGTH-BT DRAW SCALING ---
 let btTC = "blitz";
 function renderBT() {
   const elo = +document.getElementById("rng-bt-elo").value;
   document.getElementById("lbl-bt-elo").textContent = elo;
   const pts = [];
   for (let e = 2500; e <= 3550; e += 50) pts.push([e, predictBT(e, e, "", "", btTC)]);
-  const W = 760, H = 250, padL = 48, padR = 20, padT = 18, padB = 34;
+  const maxVal = Math.max(...pts.flatMap(([,pr]) => pr));
+  const yMax = maxVal > 0.66 ? 1.0 : 0.70;
+  const W = 760, H = 260, padL = 48, padR = 20, padT = 22, padB = 34;
   const sx = e => padL + (e - 2500) / (3550 - 2500) * (W - padL - padR);
-  const sy = p => padT + (1 - p / 0.70) * (H - padT - padB);
+  const sy = p => padT + (1 - p / yMax) * (H - padT - padB);
   const path = idx => pts.map(([e, pr], i) => `${i === 0 ? 'M' : 'L'}${sx(e).toFixed(1)},${sy(pr[idx]).toFixed(1)}`).join(" ");
   const cur = predictBT(elo, elo, "", "", btTC);
-  const grid = [0, 0.2, 0.4, 0.6].map(g =>
+  const gTicks = yMax > 0.8 ? [0, 0.2, 0.4, 0.6, 0.8, 1.0] : [0, 0.2, 0.4, 0.6];
+  const grid = gTicks.map(g =>
     `<line x1="${padL}" y1="${sy(g)}" x2="${W-padR}" y2="${sy(g)}" stroke="#223047" stroke-dasharray="3,3"/>
      <text x="${padL-8}" y="${sy(g)+4}" fill="#93a4bc" font-size="11" text-anchor="end">${Math.round(g*100)}%</text>`
   ).join("");
@@ -757,9 +804,9 @@ function renderBT() {
     <circle cx="${sx(elo)}" cy="${sy(cur[0])}" r="4.5" fill="#e2e8f0"/>
     <circle cx="${sx(elo)}" cy="${sy(cur[1])}" r="5.5" fill="#34d399"/>
     <circle cx="${sx(elo)}" cy="${sy(cur[2])}" r="4.5" fill="#f87171"/>
-    <text x="${padL+10}" y="${padT+14}" fill="#e2e8f0" font-size="12">● White Win</text>
-    <text x="${padL+100}" y="${padT+14}" fill="#34d399" font-size="12">● Draw (β1 = +0.514)</text>
-    <text x="${padL+255}" y="${padT+14}" fill="#f87171" font-size="12">● Black Win</text>
+    <text x="${padL+10}" y="${padT-6}" fill="#e2e8f0" font-size="12">● White Win</text>
+    <text x="${padL+105}" y="${padT-6}" fill="#34d399" font-size="12">● Draw (β1 = +0.514)</text>
+    <text x="${padL+255}" y="${padT-6}" fill="#f87171" font-size="12">● Black Win</text>
   </svg>`;
   document.getElementById("bt-curve-note").textContent =
     `At ${elo} vs ${elo} (${btTC}): White Win ${fmtPct(cur[0])} · Draw ${fmtPct(cur[1])} · Black Win ${fmtPct(cur[2])}`;
@@ -773,8 +820,9 @@ renderBT();
 
 document.querySelector("#bt-table tbody").innerHTML = Object.entries(BT.models).map(([name, m]) => {
   const pm = m.params, z = BT.paired_z_vs_flat[name];
+  const [label, desc] = BT_META[name] || [name, ""];
   return `<tr class="${name === 'strength_bt_hier_tc' ? 'highlight' : ''}">
-    <td><strong>${name}</strong></td>
+    <td><strong>${label}</strong><div style="font-size:10.8px;color:var(--muted)">${desc}</div></td>
     <td class="num mono">${m.ll.toFixed(4)}</td><td class="num mono">${m.brier.toFixed(4)}</td>
     <td class="num mono">${fmtPct(m.acc)}</td>
     <td class="num mono">${pm.alpha0.toFixed(3)} / ${pm.alpha1.toFixed(3)}</td>
@@ -782,7 +830,7 @@ document.querySelector("#bt-table tbody").innerHTML = Object.entries(BT.models).
     <td class="num mono">${z ? z.z.toFixed(2) : '—'}</td></tr>`;
 }).join("");
 const uSorted = Object.entries(BT.models.strength_bt_hier_tc.player_u).sort((a, b) => b[1] - a[1]);
-renderDiverging(document.getElementById("bt-u-bars"), uSorted.map(([k, v]) => [k, v, null]), 0.28);
+renderDiverging(document.getElementById("bt-u-bars"), uSorted.map(([k, v]) => [`<strong>${gmFull(k)}</strong>`, v, `@${k}`]), 0.28, 200);
 </script>
 </body>
 </html>
