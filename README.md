@@ -15,6 +15,7 @@ Bayesian trait-weight inference and Monte Carlo decision-tree simulations for ch
   - `adapters.py` — pure-Python PGN parser preserving Chess.com `{[%clk ...]}` timestamps, Chess.com / Lichess API helpers, and `create_stockfish_evaluator()`.
   - `scenarios.py` — curated illustrative 3-ply trees (`opening`, `retaliation`, `endgame`).
 - **Interactive HTML dashboards (`mc/chess/dashboards/`):**
+  - `chess_v2_dashboard.html` — unified 6-tab research dashboard: Overview & Model Ladder (`beta_only` → Maia-3 `0.8079` LL), 19-GM Population Visuals (PCA trait map, ACPL vs #1 match scatter, clock-pressure dumbbell, search-nodes complexity ramp, `cp_loss`/rank distributions), Live Match Simulator (`Strength-BT v2` vs `Logit PR #2`), sortable SF19 Leaderboard & traits, Clock Complexity OLS, and interactive Strength-BT draw-scaling curve.
   - `match_decision_tree.html` — simulate 5,000 games between any two of the 19 live Top-20 Chess.com Blitz GMs with time control, streak, and move-20 clock settings.
   - `top20_explorer.html` — pick any White GM × Black GM and explore their real 3-ply move trees and head-to-head record.
   - `top20_style_inline.html` — 2D PCA opening-style map, streak reactivity, and top rivalries.

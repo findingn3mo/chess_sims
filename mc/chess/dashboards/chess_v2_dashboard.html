@@ -1,0 +1,788 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>chess_sims v2 — Stockfish 19 · Maia-3 · Strength-BT Dashboard</title>
+<style>
+:root {
+  --bg: #0b1018;
+  --panel: #131b27;
+  --panel2: #192435;
+  --line: #273449;
+  --text: #e7edf5;
+  --muted: #93a4bc;
+  --accent: #38bdf8;
+  --good: #34d399;
+  --warn: #fbbf24;
+  --bad: #f87171;
+  --purple: #a78bfa;
+}
+* { box-sizing: border-box; }
+body {
+  margin: 0;
+  font: 14px/1.45 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  background: var(--bg);
+  color: var(--text);
+}
+header {
+  padding: 18px 24px 12px;
+  border-bottom: 1px solid var(--line);
+  background: linear-gradient(180deg, #101826, #0b1018);
+  position: sticky; top: 0; z-index: 20;
+}
+header h1 { margin: 0 0 4px; font-size: 20px; letter-spacing: -0.01em; }
+.sub { color: var(--muted); font-size: 12.5px; }
+nav.tabs {
+  display: flex; gap: 6px; margin-top: 12px; flex-wrap: wrap;
+}
+nav.tabs button {
+  background: var(--panel); color: var(--muted); border: 1px solid var(--line);
+  padding: 7px 14px; border-radius: 7px; cursor: pointer; font-size: 13px; font-weight: 500;
+}
+nav.tabs button.active {
+  background: var(--accent); color: #05131f; border-color: var(--accent); font-weight: 600;
+}
+main { max-width: 1280px; margin: 0 auto; padding: 20px 24px 48px; }
+.tab-pane { display: none; }
+.tab-pane.active { display: block; }
+.kpis {
+  display: grid; grid-template-columns: repeat(auto-fit, minmax(195px, 1fr)); gap: 12px; margin-bottom: 18px;
+}
+.kpi {
+  background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 14px 16px;
+}
+.kpi .label { color: var(--muted); font-size: 11.5px; text-transform: uppercase; letter-spacing: 0.04em; }
+.kpi .val { font-size: 24px; font-weight: 700; margin: 4px 0 2px; font-variant-numeric: tabular-nums; }
+.kpi .note { color: var(--muted); font-size: 11.5px; }
+.card {
+  background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 16px 18px; margin-bottom: 16px;
+}
+.card h2 { margin: 0 0 10px; font-size: 15.5px; }
+.card h3 { margin: 12px 0 8px; font-size: 13.5px; color: var(--muted); }
+.grid2 { display: grid; grid-template-columns: 1.15fr 1fr; gap: 16px; }
+@media (max-width: 920px) { .grid2 { grid-template-columns: 1fr; } }
+table { width: 100%; border-collapse: collapse; font-size: 12.8px; font-variant-numeric: tabular-nums; }
+th, td { text-align: left; padding: 7px 9px; border-bottom: 1px solid var(--line); }
+th { color: var(--muted); font-weight: 600; font-size: 11.5px; text-transform: uppercase; letter-spacing: 0.03em; user-select: none; }
+th.sortable { cursor: pointer; }
+th.sortable:hover { color: var(--text); }
+td.num, th.num { text-align: right; }
+tr.highlight { background: rgba(52, 211, 153, 0.09); }
+tr.clickable { cursor: pointer; }
+tr.clickable:hover, tr.selected { background: rgba(56, 189, 248, 0.13); }
+.bar-wrap { background: #0c1320; border-radius: 4px; height: 11px; position: relative; overflow: hidden; min-width: 110px; }
+.bar { height: 100%; border-radius: 4px; transition: width 0.25s ease; }
+.bar-div { position: relative; height: 12px; background: #0c1320; border-radius: 4px; min-width: 140px; }
+.bar-div .mid { position: absolute; left: 50%; top: 0; bottom: 0; width: 1px; background: #475569; }
+.bar-div .fill { position: absolute; top: 1px; bottom: 1px; border-radius: 3px; }
+.badge {
+  display: inline-block; padding: 2px 7px; border-radius: 999px; font-size: 11px; font-weight: 600;
+}
+.b-good { background: rgba(52,211,153,0.16); color: var(--good); }
+.b-warn { background: rgba(251,191,36,0.16); color: var(--warn); }
+.b-bad { background: rgba(248,113,113,0.16); color: var(--bad); }
+.b-info { background: rgba(56,189,248,0.16); color: var(--accent); }
+.controls { display: flex; gap: 12px; flex-wrap: wrap; align-items: end; margin-bottom: 14px; }
+.ctrl { display: flex; flex-direction: column; gap: 4px; min-width: 135px; }
+.ctrl label { font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.04em; }
+select, input[type=range] {
+  background: var(--panel2); color: var(--text); border: 1px solid var(--line);
+  border-radius: 6px; padding: 6px 9px; font-size: 13px;
+}
+input[type=range] { padding: 0; accent-color: var(--accent); }
+.wdl-bar { display: flex; height: 28px; border-radius: 7px; overflow: hidden; border: 1px solid var(--line); margin: 10px 0 6px; font-weight: 700; font-size: 12px; }
+.wdl-w { background: #e2e8f0; color: #0f172a; display: flex; align-items: center; justify-content: center; }
+.wdl-d { background: #64748b; color: #f8fafc; display: flex; align-items: center; justify-content: center; }
+.wdl-l { background: #1e293b; color: #e2e8f0; display: flex; align-items: center; justify-content: center; }
+.caveat {
+  background: rgba(251,191,36,0.08); border: 1px solid rgba(251,191,36,0.35);
+  border-radius: 8px; padding: 10px 13px; color: #fde68a; font-size: 12.5px; margin-top: 10px;
+}
+.tree-m1 {
+  border-left: 3px solid var(--accent); padding: 8px 12px; margin-bottom: 10px; background: var(--panel2); border-radius: 0 8px 8px 0;
+}
+.tree-row { display: flex; align-items: center; gap: 10px; margin: 4px 0; font-size: 12.5px; }
+.tree-r1 { margin-left: 18px; padding-left: 10px; border-left: 1px dashed #3b4c68; }
+.mono { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
+.pill-toggle { display: inline-flex; border: 1px solid var(--line); border-radius: 7px; overflow: hidden; }
+.pill-toggle button {
+  background: var(--panel2); color: var(--muted); border: 0; padding: 6px 12px; cursor: pointer; font-size: 12px;
+}
+.pill-toggle button.active { background: var(--accent); color: #05131f; font-weight: 600; }
+svg text { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; }
+</style>
+</head>
+<body>
+<header>
+  <h1>chess_sims v2 — Research Dashboard</h1>
+  <div class="sub">19 Top-20 Chess.com Blitz GMs · Stockfish 19 (5,044 moves) · Maia-3 Chessformer ONNX (57.1% all-legal) · Strength-Dependent W/D/L Bradley-Terry (arXiv:2505.24783) · Strictly leak-free (pre-game Elo &amp; pre-move clock)</div>
+  <nav class="tabs">
+    <button class="active" data-tab="overview">1. Overview &amp; Model Ladder</button>
+    <button data-tab="pop">2. Population Visuals (19 GMs)</button>
+    <button data-tab="matchup">3. Live Match Simulator</button>
+    <button data-tab="players">4. Leaderboard &amp; Traits</button>
+    <button data-tab="clock">5. Clock Complexity &amp; Risk</button>
+    <button data-tab="bt">6. Strength-BT Draw Scaling</button>
+  </nav>
+</header>
+
+<main>
+  <!-- TAB 1: OVERVIEW -->
+  <section id="tab-overview" class="tab-pane active">
+    <div class="kpis" id="kpi-row"></div>
+    <div class="card">
+      <h2>Move-Choice Model Ladder — MultiPV Top-4 Held-Out Comparison</h2>
+      <div class="sub" style="margin-bottom:10px">Chronological 75/25 split (n_train = 3,171, n_test = 1,057 across 150 balanced Top-19 H2H games, plies 6..80, depth=10, shallow=6). Lower LL &amp; Perplexity are better.</div>
+      <div id="ladder-bars" style="margin-bottom:14px"></div>
+      <table id="ladder-table">
+        <thead>
+          <tr>
+            <th>Model</th>
+            <th class="num">LL</th>
+            <th class="num">Perplexity</th>
+            <th class="num">Top-1 Acc</th>
+            <th class="num">Kendall's τ</th>
+            <th class="num">Δ vs Step 4 Best</th>
+            <th>Key Params</th>
+          </tr>
+        </thead>
+        <tbody></tbody>
+      </table>
+      <div class="caveat">
+        <strong>Honest findings:</strong> (1) Maia-3 alone (<code>0.8744</code>) crushes Stockfish <code>cp_loss</code> alone (<code>1.1074</code>), and combining both (<code>beta_plus_maia3 = 0.8474</code>, <code>67.7%</code> acc) beats each solo (<code>z = -10.53</code> vs Step 4). (2) Even on top of a Grandmaster-aware Chessformer, per-player traits still cut another <code>-0.0342</code> LL (<code>0.8079</code> best). (3) Inside <code>beta_plus_maia3_traits_asym</code>, <code>beta_sf</code> shrinks toward 0 because <code>risk</code> (which includes <code>+0.45 × cp_loss/120</code>) and <code>maia3_logp</code> absorb average <code>cp_loss</code>.
+      </div>
+    </div>
+  </section>
+
+  <!-- TAB 2: POPULATION VISUALS -->
+  <section id="tab-pop" class="tab-pane">
+    <div class="grid2">
+      <div class="card">
+        <h2>2D PCA Trait Map — All 19 GMs</h2>
+        <div class="sub" id="pca-sub" style="margin-bottom:8px"></div>
+        <div id="pca-svg"></div>
+        <div class="sub" style="margin-top:6px">Bubble size = audited moves · Color = Strength-BT residual <code>u_i</code> (<span style="color:var(--good)">green +</span> / <span style="color:var(--bad)">red −</span>). Click a GM dot to open their trait profile.</div>
+      </div>
+      <div class="card">
+        <h2>Engine #1 Match % vs ACPL — Cohort Spread</h2>
+        <div class="sub" style="margin-bottom:8px">All 19 GMs across 5,044 audited moves (150 H2H games). Color = blunder rate ≥150cp.</div>
+        <div id="acpl-svg"></div>
+        <div class="sub" style="margin-top:6px">Top-left = highest precision (low ACPL, high #1 match). Click any dot to inspect that GM.</div>
+      </div>
+    </div>
+    <div class="grid2">
+      <div class="card">
+        <h2>Time-Pressure Shift — Dumbbell Plot (<code>Clk &lt; 25s</code> vs <code>≥ 60s</code>)</h2>
+        <div class="sub" style="margin-bottom:8px">Paired ACPL across every GM with low-clock samples (capped at 135cp visual scale). Short green/grey = calm; long red line = blunder spike.</div>
+        <div id="dumbbell-svg"></div>
+      </div>
+      <div class="card">
+        <h2>Population Complexity &amp; Move-Quality Distributions</h2>
+        <h3>Thinking Time by Stockfish Search Nodes (n = 4,499)</h3>
+        <div id="nodes-svg"></div>
+        <h3>Move Rank &amp; Centipawn-Loss Distribution (5,044 Moves)</h3>
+        <div id="dist-bars" style="margin-top:6px"></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- TAB 3: LIVE MATCH SIMULATOR -->
+  <section id="tab-matchup" class="tab-pane">
+    <div class="card">
+      <h2>Interactive Match Simulator &amp; 3-Ply House-of-Cards Tree</h2>
+      <div class="controls">
+        <div class="ctrl"><label>White GM</label><select id="sel-w"></select></div>
+        <div class="ctrl"><label>Black GM</label><select id="sel-b"></select></div>
+        <div class="ctrl"><label>Time Control</label>
+          <select id="sel-tc">
+            <option value="blitz" selected>Blitz (3+0)</option>
+            <option value="bullet">Bullet (1+0)</option>
+            <option value="rapid">Rapid (10+0)</option>
+          </select>
+        </div>
+        <div class="ctrl"><label>White Streak: <span id="lbl-ws">0</span></label><input id="rng-ws" type="range" min="-4" max="4" value="0" /></div>
+        <div class="ctrl"><label>Black Streak: <span id="lbl-bs">0</span></label><input id="rng-bs" type="range" min="-4" max="4" value="0" /></div>
+        <div class="ctrl">
+          <label>W/D/L Model</label>
+          <div class="pill-toggle" id="wdl-mode">
+            <button class="active" data-mode="bt">Strength-BT (v2)</button>
+            <button data-mode="logreg">Logit (PR #2)</button>
+          </div>
+        </div>
+      </div>
+      <div id="match-meta" class="sub" style="margin-bottom:6px"></div>
+      <div class="wdl-bar" id="match-wdl"></div>
+      <div id="match-wdl-note" class="sub"></div>
+    </div>
+    <div class="grid2">
+      <div class="card">
+        <h2>Projected Opening Tree (White M1 → Black R1 <code>player × M1</code> → White M2)</h2>
+        <div id="match-tree"></div>
+      </div>
+      <div class="card">
+        <h2>Cached Head-to-Head &amp; Empirical Profiles</h2>
+        <div id="match-h2h"></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- TAB 3: 19-GM LEADERBOARD & TRAITS -->
+  <section id="tab-players" class="tab-pane">
+    <div class="grid2">
+      <div class="card">
+        <h2>19-GM Stockfish 19 Leaderboard (150 H2H Games, 5,044 Moves)</h2>
+        <div class="sub" style="margin-bottom:8px">Click any column header to sort; click any row to inspect empirical 6-dim traits on the right.</div>
+        <div style="overflow-x:auto">
+          <table id="gm-table">
+            <thead>
+              <tr>
+                <th class="sortable" data-k="player">GM</th>
+                <th class="sortable num" data-k="moves">Moves</th>
+                <th class="sortable num" data-k="acpl">ACPL</th>
+                <th class="sortable num" data-k="best">Best #1%</th>
+                <th class="sortable num" data-k="blnd">Blnd ≥150</th>
+                <th class="sortable num" data-k="lowclk">Clk&lt;25s</th>
+                <th class="sortable num" data-k="u">BT u_i</th>
+              </tr>
+            </thead>
+            <tbody></tbody>
+          </table>
+        </div>
+      </div>
+      <div class="card">
+        <h2 id="trait-title">Select a GM</h2>
+        <div class="sub" id="trait-sub" style="margin-bottom:12px">Learned directly from Stockfish 19 MultiPV top-4 choices (L2-regularized, zero hand-typing).</div>
+        <div id="trait-bars"></div>
+        <div id="trait-stats" style="margin-top:14px"></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- TAB 4: CLOCK COMPLEXITY & ASYMMETRIC RISK -->
+  <section id="tab-clock" class="tab-pane">
+    <div class="grid2">
+      <div class="card">
+        <h2>Clock-Complexity OLS (<code>log1p(time_spent_sec)</code>)</h2>
+        <div class="sub" style="margin-bottom:10px" id="ols-sub"></div>
+        <table id="ols-table">
+          <thead>
+            <tr><th>Covariate</th><th class="num">Coef</th><th class="num">SE</th><th class="num">t-stat</th><th>Effect</th></tr>
+          </thead>
+          <tbody></tbody>
+        </table>
+      </div>
+      <div class="card">
+        <h2>Asymmetric Behavioral &amp; Complexity Effects (<code>beta_plus_asym</code>)</h2>
+        <div class="sub" style="margin-bottom:10px">Separates clock pressure, eval deficit, search-node complexity, and session-controlled streak tilt.</div>
+        <div id="asym-bars"></div>
+        <div class="caveat">
+          <strong>Important sign caveat:</strong> <code>clock_pressure_x_risk</code> is positive (<code>+1.5936</code>, opposite of Carow &amp; Witzig's strategic risk-aversion under time pressure) because <code>stockfish.py</code>'s <code>risk</code> feature blends <code>+0.45 × min(1, cp_loss/120)</code>. Blitz time-trouble inaccuracies mechanically inflate <code>risk</code>; isolating pure strategic risk requires a <code>cp_loss</code>-free opponent-reply variance metric.
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- TAB 5: STRENGTH-BT DRAW SCALING -->
+  <section id="tab-bt" class="tab-pane">
+    <div class="card">
+      <h2>Strength-Dependent W/D/L Bradley-Terry (arXiv:2505.24783)</h2>
+      <div class="controls">
+        <div class="ctrl" style="min-width:260px">
+          <label>Evenly-Matched Pair Elo: <strong id="lbl-bt-elo">3181</strong></label>
+          <input id="rng-bt-elo" type="range" min="2500" max="3550" step="10" value="3181" />
+        </div>
+        <div class="ctrl">
+          <label>Time Control</label>
+          <div class="pill-toggle" id="bt-tc">
+            <button data-tc="bullet">Bullet</button>
+            <button class="active" data-tc="blitz">Blitz</button>
+            <button data-tc="rapid">Rapid</button>
+          </div>
+        </div>
+      </div>
+      <div id="bt-svg-wrap"></div>
+      <div class="sub" id="bt-curve-note" style="margin-top:6px"></div>
+    </div>
+    <div class="grid2">
+      <div class="card">
+        <h2>Nested Model Benchmark (19 GMs · 7,461 train / 2,498 test)</h2>
+        <table id="bt-table">
+          <thead>
+            <tr><th>Model</th><th class="num">LL</th><th class="num">Brier</th><th class="num">Acc</th><th class="num">α0 / α1</th><th class="num">β0 / β1</th><th class="num">z vs flat</th></tr>
+          </thead>
+          <tbody></tbody>
+        </table>
+      </div>
+      <div class="card">
+        <h2>Hierarchical Player Residuals (<code>u_i</code>, Elo-adjusted)</h2>
+        <div id="bt-u-bars"></div>
+      </div>
+    </div>
+  </section>
+</main>
+
+<script id="payload" type="application/json">{"match":{"players":[{"u":"hikaru","name":"Hikaru Nakamura","rank":2,"games":3975,"elo":{"blitz":3432,"bullet":3391,"rapid":2838},"black_adj":-0.0266},{"u":"denlaz","name":"Denis Lazavik","rank":3,"games":755,"elo":{"blitz":3277,"bullet":3204,"rapid":2791},"black_adj":-0.0342},{"u":"firouzja2003","name":"Alireza Firouzja","rank":4,"games":736,"elo":{"blitz":3322,"bullet":3358,"rapid":2831},"black_adj":-0.0124},{"u":"hansontwitch","name":"Hans Niemann","rank":5,"games":253,"elo":{"blitz":3264,"bullet":3114,"rapid":2711},"black_adj":-0.0054},{"u":"gurelediz","name":"Ediz G\u00fcrel","rank":6,"games":1186,"elo":{"blitz":3302,"bullet":3334,"rapid":3321},"black_adj":-0.0203},{"u":"gmbrewchess","name":"Brewington Hardaway","rank":7,"games":1116,"elo":{"blitz":3201,"bullet":3423,"rapid":3245},"black_adj":-0.0067},{"u":"vi_pranav","name":"Pranav V","rank":8,"games":1148,"elo":{"blitz":3240,"bullet":3180,"rapid":2603},"black_adj":-0.0164},{"u":"polish_fighter3000","name":"Jan-Krzysztof Duda","rank":9,"games":698,"elo":{"blitz":3301,"bullet":3154,"rapid":2855},"black_adj":-0.0407},{"u":"konavets","name":"Sam Sevian","rank":10,"games":855,"elo":{"blitz":3221,"bullet":3237,"rapid":3226},"black_adj":-0.0115},{"u":"grischuk","name":"Alexander Grischuk","rank":11,"games":507,"elo":{"blitz":3214,"bullet":3085,"rapid":2708},"black_adj":-0.0136},{"u":"lyonbeast","name":"Maxime Vachier-Lagrave","rank":12,"games":572,"elo":{"blitz":3269,"bullet":3240,"rapid":2816},"black_adj":-0.0211},{"u":"javokhir_sindarov05","name":"Javokhir Sindarov","rank":13,"games":286,"elo":{"blitz":3230,"bullet":3175,"rapid":2648},"black_adj":0.0217},{"u":"magnuscarlsen","name":"Magnus Carlsen","rank":14,"games":2668,"elo":{"blitz":3336,"bullet":3230,"rapid":2931},"black_adj":-0.0129},{"u":"chesswarrior7197","name":"Nodirbek Abdusattorov","rank":15,"games":276,"elo":{"blitz":3254,"bullet":3127,"rapid":2803},"black_adj":0.0062},{"u":"rpragchess","name":"Praggnanandhaa Rameshbabu","rank":16,"games":218,"elo":{"blitz":3279,"bullet":3250,"rapid":3270},"black_adj":-0.013},{"u":"philippians46","name":"Andy Woodward","rank":17,"games":1177,"elo":{"blitz":3213,"bullet":3403,"rapid":3345},"black_adj":-0.0071},{"u":"faustinooro","name":"Faustino Oro","rank":18,"games":1131,"elo":{"blitz":3245,"bullet":3264,"rapid":3254},"black_adj":-0.0298},{"u":"mishanick","name":"Aleksei Sarana","rank":19,"games":1163,"elo":{"blitz":3241,"rapid":2728,"bullet":3240},"black_adj":-0.0165},{"u":"sina-movahed","name":"Sina Movahed","rank":20,"games":1130,"elo":{"blitz":3291,"bullet":3237,"rapid":3281},"black_adj":-0.0079}],"m1_moves":["e4","d4","Nf3","c4","b3","g3","Other"],"r1_moves":["Nf6","c5","g6","e5","d5","c6","Other"],"eval":{"m1":{"train":7461,"test":2498,"ll":1.188,"acc":0.5144},"r1":{"train":7409,"test":2482,"ll":1.2614,"acc":0.5181},"wdl_elo_only":{"ll":0.69,"acc":0.7222},"wdl_full":{"ll":0.6863,"acc":0.7226},"wdl_move20_no_clock":{"train":7095,"test":2375,"ll":0.6979,"acc":0.7166},"wdl_move20_clock":{"train":7095,"test":2375,"ll":0.676,"acc":0.7293},"total_games":19850,"h2h_games":1344},"W_m1":[[2.6438,1.9238,-0.2179,0.1932,-1.0525,-2.6055,-0.8849],[0.3355,-0.2347,-1.7848,0.672,1.6695,-0.4866,-0.1709],[-1.2215,0.9747,1.522,0.568,-0.8746,-0.2143,-0.7543],[0.8026,0.4066,-1.0218,-0.9195,0.1028,-0.2238,0.8531],[0.2992,-0.6063,0.1257,0.9595,-0.2802,-0.0866,-0.4113],[-0.6122,0.0099,-1.274,0.4175,2.1603,-0.2873,-0.4141],[-0.4072,-0.0351,0.7486,-1.6168,-0.4835,1.3514,0.4426],[-0.2877,-0.1599,1.9618,-0.7876,-0.319,0.0755,-0.483],[-0.4354,0.3374,0.2647,-0.5308,0.475,-0.286,0.1751],[0.6261,0.5274,-0.3565,0.0814,-0.7973,-0.2642,0.1831],[2.3492,-1.134,-0.307,-0.3978,-0.2621,-0.0371,-0.2112],[0.229,-0.1933,0.1108,0.3531,-0.2772,0.2122,-0.4345],[0.0985,-1.4952,1.8629,-0.3648,0.3492,-0.1504,-0.3002],[-0.5902,-0.1013,-0.3048,0.3376,-0.8059,1.0288,0.4358],[0.2264,-0.6431,-0.1683,-0.2766,-0.1663,-0.1084,1.1363],[-0.5118,-0.7816,0.759,-0.3351,0.3933,0.137,0.3392],[-0.9906,-0.4127,-2.1022,1.3509,1.2904,-0.045,0.9093],[0.7686,-0.3693,1.3083,0.2148,-0.8577,-0.3359,-0.7287],[-1.098,2.1634,-0.7941,1.0866,-0.6511,-0.1366,-0.5703],[0.4434,1.765,-0.5496,-0.8085,-0.6719,-0.1763,-0.0022],[-0.1892,-0.0658,1.2272,-0.6952,-0.6295,0.9202,-0.5677],[0.1106,0.5519,-0.208,-0.046,-0.0863,-0.1327,-0.1895],[-0.0847,0.0542,0.0445,0.036,0.399,-0.2235,-0.2256],[-0.2004,-0.0963,-0.0583,-0.1005,0.2819,0.0049,0.1687]],"W_r1":[[1.0736,-0.0974,-0.9406,0.4032,0.6476,-1.3793,0.2928],[-0.5946,0.33,1.3355,-0.2017,0.3875,-0.5751,-0.6816],[0.5132,-0.025,-0.8,-0.1366,0.3647,0.8363,-0.7526],[-0.7056,-0.294,0.6137,-0.6638,-0.0149,1.2665,-0.2019],[0.0439,-0.1291,-0.2728,0.3017,0.2018,0.4568,-0.6024],[-0.043,0.4122,-0.7631,0.5717,-0.6903,0.2015,0.311],[-0.842,0.1352,0.6546,-0.0304,-0.0775,0.1103,0.0499],[-0.4107,-0.0313,-0.4117,0.6616,0.3371,-0.0504,-0.0947],[-0.3607,0.0161,-0.0556,0.2191,-0.0463,-0.1722,0.3996],[0.4725,-0.0276,-0.7262,0.6707,0.2227,-0.5335,-0.0786],[0.83,0.6796,0.7181,-0.9283,-0.4056,-0.4011,-0.4926],[0.1366,0.3277,-0.0937,-0.428,-0.3534,0.006,0.4048],[1.0826,0.0831,-0.5383,-0.0185,-0.6481,-0.4351,0.4744],[-0.5246,0.4119,0.7296,-0.3734,-0.3342,-0.2242,0.3148],[0.0662,-0.4281,-0.4331,-0.0297,0.4649,0.0388,0.3211],[-0.5315,-0.8589,0.7864,-0.3031,-0.2024,0.6345,0.4749],[-1.0183,-0.7228,1.0873,-0.1344,0.1813,-0.3158,0.9226],[0.6639,-0.5302,-1.0967,0.3227,0.1629,0.4446,0.0328],[-0.2213,0.354,-0.0366,0.2294,0.6321,-0.7183,-0.2393],[1.4608,0.2949,-0.713,0.279,-0.1714,-0.5942,-0.5561],[-2.0267,1.6907,-0.4335,1.216,-1.439,1.3784,-0.3861],[1.8058,-0.1258,0.0029,-2.2762,0.6867,-0.3302,0.2368],[1.0981,-0.0664,0.16,-1.5342,0.9069,-0.6024,0.0381],[-0.1546,-0.4321,0.6466,0.5731,-1.4344,0.098,0.7035],[-0.1531,-0.38,-0.3402,1.1423,0.1755,-0.0968,-0.3478],[-0.2978,-0.4151,0.1615,0.3174,0.6789,-0.0009,-0.444],[-0.2544,-0.2737,-0.2129,0.5697,0.4366,-0.4709,0.2056],[-0.1982,-0.6309,0.9936,-0.5867,0.1651,0.2274,0.0297],[0.2112,-0.1486,-0.4447,0.6971,0.3807,-0.0353,-0.6604],[0.0066,-0.0305,0.1625,0.008,-0.1996,0.1371,-0.0843],[-0.1521,0.1044,0.2948,-0.2433,-0.0777,0.0178,0.0561],[0.4372,-0.5238,0.2186,-0.6579,0.9614,-0.2587,-0.1768],[-0.5043,0.4996,0.3758,-0.2076,-0.3253,0.2126,-0.0508],[-0.9292,0.3156,0.6039,-0.0774,0.2872,0.01,-0.2102],[-0.312,-0.2543,-0.2889,0.7372,0.5457,-0.149,-0.2788],[0.3205,0.1233,0.1192,0.2389,-0.6604,-0.2337,0.0922],[-0.1707,-0.1498,0.4279,0.1209,-0.0732,-0.0488,-0.1063],[0.5639,0.3194,-0.121,-0.3557,-0.3481,-0.1075,0.0491],[-0.5708,0.781,-0.265,0.5818,-0.589,0.5467,-0.4848],[0.3829,-0.1765,-0.174,-0.0742,0.4466,-0.0069,-0.3978],[0.5297,-0.2475,-0.109,-0.0711,0.2043,-0.1122,-0.1942],[0.1765,-0.2274,-0.1905,-0.5108,-0.2127,0.5129,0.452],[0.2807,-0.0541,-0.0162,-0.2092,0.0814,-0.0453,-0.0373],[-0.0687,-0.025,-0.0158,-0.0269,0.1707,-0.0193,-0.0151],[-0.2171,-0.0756,-0.0294,0.1738,0.2634,-0.0396,-0.0754],[0.0701,0.1366,0.0069,-0.2717,-0.038,0.1347,-0.0384],[-0.2213,-0.2261,0.0652,-0.1153,-0.2942,0.6811,0.1107],[-0.0903,0.0268,-0.2725,-0.1219,0.0507,0.3239,0.0832],[-0.179,-0.0931,1.0438,-0.1779,-0.0717,-0.1845,-0.3375],[-0.0739,-0.0195,-0.1078,-0.094,-0.1712,0.5263,-0.0598],[-0.1216,-0.0578,0.0622,-0.1036,0.4542,-0.1329,-0.1005],[-0.0896,-0.0608,-0.1841,0.2207,0.0553,-0.0819,0.1404],[-0.2198,-0.2558,0.0788,0.2993,-0.283,0.6743,-0.2938],[0.7008,-0.1981,-0.1173,-0.0543,-0.008,-0.0878,-0.2353],[-0.6233,0.1149,-0.1175,-0.0715,0.623,-0.0532,0.1276],[0.2436,0.2324,-0.1009,-0.0631,-0.0668,-0.0627,-0.1825],[-0.0575,-0.0224,-0.0159,0.1913,-0.0634,-0.0137,-0.0184],[0.0,0.0,0.0,0.0,0.0,0.0,0.0],[0.0,0.0,0.0,0.0,0.0,0.0,0.0],[0.3812,-0.7209,-0.1984,-1.1965,0.5793,0.686,0.4693],[-0.838,1.3035,0.169,-0.3528,-0.7936,0.0529,0.4591],[0.2015,0.0019,-0.3641,0.7177,-0.7077,-0.2435,0.3942],[0.6558,-0.1003,0.1324,-0.3654,-0.0394,-0.0717,-0.2114],[-0.2593,0.2021,-0.0961,0.6279,-0.1897,-0.0689,-0.2159],[-0.2471,-0.1597,-0.2957,0.6996,0.3856,-0.1097,-0.273],[0.0629,-0.1143,-0.1102,0.4413,0.0752,-0.0437,-0.3112],[-0.2937,-0.2445,-0.3512,1.3107,-0.0455,-0.481,0.1052],[-0.4414,0.0614,0.3035,-0.3017,0.0782,0.1335,0.1666],[-0.1362,-0.0586,0.4569,-0.291,0.4359,-0.2084,-0.1986],[0.0145,0.0215,0.0033,-0.5401,-0.0463,0.2209,0.3262],[0.1623,0.2019,0.1022,-0.3712,-0.2248,0.2679,-0.1382],[-0.1014,-0.0894,-0.2245,0.1056,0.1573,0.2705,-0.1182],[-0.0461,0.2429,0.3645,0.0572,-0.4323,-0.0931,-0.093],[-0.2986,-1.0331,0.0723,0.0365,0.4156,0.1647,0.6426],[0.0049,1.4304,-0.3038,-0.4488,-0.5597,-0.3748,0.2518],[0.2935,-0.2581,-0.2636,-0.3379,0.6547,0.412,-0.5006],[0.1504,-0.2146,0.4316,0.4453,-0.2426,-0.1219,-0.4481],[-0.2294,-0.0857,-0.1164,0.5975,-0.2194,-0.0599,0.1133],[-0.0474,-0.02,-0.0733,-0.0756,0.2791,-0.0166,-0.0462],[-0.284,0.1497,-0.1585,0.4447,0.0095,-0.0539,-0.1075],[-0.1491,0.2392,0.7902,0.0627,-0.3169,-0.6052,-0.0209],[-0.0151,-0.2358,0.0457,-0.1609,0.9037,-0.1885,-0.3492],[-0.0671,-0.2287,-0.3833,0.0692,-0.031,0.1691,0.4717],[-0.0743,-0.1583,-0.2318,0.0657,-0.103,0.2432,0.2585],[-0.0396,-0.0296,-0.0284,0.2053,-0.0465,-0.0089,-0.0523],[0.054,0.4708,-0.1963,-0.2222,-0.2982,0.2281,-0.0364],[-0.0695,-0.0417,-0.0518,0.1993,-0.1545,-0.0101,0.1282],[0.4654,-0.1537,-0.2864,0.2305,-0.0069,-0.2262,-0.0227],[-0.0061,0.0729,0.2275,-0.2038,0.5893,-0.1446,-0.5351],[-0.1301,0.308,-0.302,-0.221,0.0573,-0.0651,0.353],[0.0473,-0.1252,-0.2011,0.6788,-0.1236,-0.0501,-0.226],[0.3018,-0.0773,-0.1018,0.1174,-0.3403,-0.0335,0.1338],[-0.0705,-0.0127,-0.0481,-0.0471,-0.1086,-0.0085,0.2956],[-0.1353,-0.0396,-0.0142,0.116,0.1557,-0.0055,-0.0771],[-0.0446,1.4948,-0.3015,-0.5193,-0.1208,-0.2808,-0.2277],[0.5915,-0.1145,-0.2558,-0.0164,-0.4371,-0.0384,0.2707],[0.8165,-0.2818,0.0308,-0.0196,-0.3782,-0.0191,-0.1487],[-0.6207,-0.2079,1.3713,-0.1879,-0.0579,-0.0404,-0.2564],[0.4018,-0.0893,-0.0492,-0.1104,-0.0981,-0.0118,-0.043],[0.0,0.0,0.0,0.0,0.0,0.0,0.0],[-0.3146,-0.1217,-0.0776,-0.0746,0.6867,-0.0106,-0.0875],[0.0542,-0.1361,-0.2578,-0.1365,-0.2772,0.4269,0.3265],[0.5002,-0.461,0.0255,-0.0525,-0.3664,-0.1435,0.4977],[-0.2435,0.6355,0.0014,-0.0628,0.1738,-0.0871,-0.4172],[0.1009,0.5243,-0.298,0.1247,-0.0862,-0.0978,-0.2678],[-0.082,-0.0344,-0.0149,-0.0781,-0.0452,-0.0095,0.2642],[0.0547,-0.0639,0.5789,-0.0831,-0.2768,-0.0502,-0.1596],[-0.2479,-0.1366,-0.1288,-0.1396,0.5246,-0.0326,0.161],[-0.194,0.4299,-0.3059,0.6034,-0.2286,-0.3107,0.006],[0.1017,-0.1066,-0.1443,-0.0162,-0.0509,-0.0321,0.2485],[0.4409,-0.0625,-0.0383,-0.0163,-0.1603,-0.0076,-0.1559],[-0.1366,-0.0404,0.1765,-0.1195,-0.0218,-0.0219,0.1637],[0.4552,-0.0568,-0.0712,-0.2507,-0.1431,-0.0264,0.093],[0.4242,-0.0278,-0.0732,-0.0711,-0.1351,-0.0178,-0.0991],[-0.0088,-0.0527,-0.0819,-0.148,0.0917,-0.0185,0.2181],[0.171,-0.3763,0.1698,-0.6164,0.0234,-0.024,0.6525],[0.0201,-0.766,-0.0461,-0.3175,0.8888,-0.3229,0.5436],[-0.1931,0.6302,0.273,-0.2629,-0.3213,-0.2392,0.1132],[-0.2946,0.7882,-0.5144,0.6557,-0.2844,0.2299,-0.5803],[-0.3718,-0.0399,0.2339,0.5008,-0.2302,-0.0989,0.006],[-0.0749,-0.0533,0.5245,-0.0498,-0.2067,-0.0271,-0.1128],[0.2188,0.2291,0.0888,-0.2833,-0.2038,0.2579,-0.3074],[-0.3372,-0.0971,-0.1909,0.1525,-0.112,0.1731,0.4117],[-0.0198,-0.1393,-0.0978,-0.0423,0.8202,-0.0611,-0.4598],[0.4449,-0.1349,-0.0844,-0.0756,0.0167,-0.0396,-0.1271],[0.0996,-0.0348,-0.0498,-0.1992,-0.0654,-0.0233,0.2729],[-0.0636,-0.0099,-0.0047,0.1944,-0.0791,-0.0062,-0.0308],[0.0,0.0,0.0,0.0,0.0,0.0,0.0],[-0.0576,-0.012,-0.0054,-0.0595,-0.1155,-0.0041,0.2542],[-0.2007,-0.6164,0.4658,-0.2037,-0.3198,0.622,0.2529],[-0.2448,-0.1545,0.3328,-0.0498,-0.1205,0.0795,0.1574],[-0.086,-0.088,-0.0121,-0.0495,0.2379,-0.067,0.0647],[0.0,0.0,0.0,0.0,0.0,0.0,0.0],[0.0,0.0,0.0,0.0,0.0,0.0,0.0],[0.0,0.0,0.0,0.0,0.0,0.0,0.0],[0.0,0.0,0.0,0.0,0.0,0.0,0.0],[-0.3223,0.0653,1.1532,-0.8397,0.5635,-0.1455,-0.4746],[-0.783,0.0186,0.2688,-0.1609,0.0999,0.2577,0.2989],[0.6035,-0.291,0.2399,-0.182,-0.784,-0.1376,0.5512],[0.0732,-0.0741,-0.0807,0.056,-0.1261,-0.0641,0.2157],[-0.3032,-0.1123,-0.0165,0.7989,0.1434,-0.1243,-0.386],[0.0224,-0.1802,-0.4118,0.0322,0.0388,0.0209,0.4776],[-0.309,-0.1491,-0.0656,0.1612,0.2457,-0.1229,0.2398],[0.0679,0.2838,-0.5228,0.4538,-0.811,1.2496,-0.7215],[0.4287,-0.2675,-0.2336,0.1892,0.3457,-0.2332,-0.2293],[0.1597,-0.2735,0.0518,-0.197,-0.0534,-0.1677,0.4799],[-0.4716,-0.1047,-0.1522,0.0738,-0.1347,-0.1362,0.9257],[-0.0198,-0.0495,-0.0636,-0.3557,0.7964,-0.1099,-0.1979],[0.049,-0.0462,-0.0933,0.0384,0.2916,-0.0894,-0.1501],[0.45,-0.0727,-0.083,0.1202,-0.2717,-0.0686,-0.0742],[-0.3047,1.379,-0.3541,0.7674,-0.6077,-0.4858,-0.3942],[1.2874,-0.4315,-0.3573,0.151,-0.2692,-0.0847,-0.2957],[-0.6756,0.0178,0.5395,-0.2024,0.869,-0.0515,-0.4967],[-0.2794,-0.2887,-0.3157,0.1549,-0.2526,-0.0615,1.043],[-0.1701,-0.0939,-0.0382,-0.38,0.7717,-0.0133,-0.0762],[0.0,0.0,0.0,0.0,0.0,0.0,0.0],[-0.079,-0.2286,0.4891,-0.2615,0.121,-0.0216,-0.0194],[-0.7382,1.0387,-0.355,1.1595,-0.226,-0.4817,-0.3973],[0.8617,-0.2347,-0.0809,-0.0411,-0.2608,-0.0289,-0.2152],[0.7823,-0.1927,-0.0904,-0.0613,-0.2678,-0.0187,-0.1514],[0.6517,-0.0745,-0.0882,-0.2551,-0.0448,-0.0239,-0.1652],[-0.4051,-0.1326,-0.0545,-0.4807,0.8941,-0.0266,0.2054],[0.0,0.0,0.0,0.0,0.0,0.0,0.0],[0.3084,-0.1092,-0.0439,-0.0423,-0.2661,-0.0145,0.1677]],"W_wdl":[[0.4654,-0.6907,0.2252],[-0.0769,0.1629,-0.0859],[0.0169,0.2776,-0.2945],[0.0535,-0.0527,-0.0007],[-0.0597,0.0937,-0.034],[-0.1369,0.1465,-0.0096],[-0.0608,0.0418,0.019],[0.0326,-0.1242,0.0916],[0.0176,0.0947,-0.1123],[0.0094,-0.1192,0.1098],[-0.0875,0.4181,-0.3307],[-0.0374,0.1002,-0.0628],[0.0938,-0.1254,0.0317],[-0.0159,-0.0599,0.0758],[-0.0174,-0.0378,0.0552],[0.0903,-0.1017,0.0113],[0.0423,-0.0304,-0.0119],[0.084,-0.1495,0.0655],[0.0184,-0.2825,0.2641],[0.0331,-0.2517,0.2186],[0.1049,-0.2688,0.1639],[-0.5423,0.7582,-0.2159],[0.0179,0.055,-0.0729],[0.656,-0.2759,-0.3801],[-0.0162,0.1234,-0.1072],[0.0342,0.1353,-0.1695],[-0.0371,0.0277,0.0095],[-0.0681,0.1447,-0.0766],[0.222,-0.2647,0.0427],[-0.1201,0.0367,0.0834],[-0.0152,-0.2026,0.2178],[-0.0072,0.0531,-0.0459],[0.0827,-0.0756,-0.0071],[0.0349,-0.1741,0.1392],[-0.0358,0.046,-0.0102],[-0.0261,0.0024,0.0238],[-0.0416,0.0743,-0.0327],[-0.0075,0.0745,-0.067]],"W_wdl_clock":[[0.402,-0.6625,0.2605],[-0.1024,0.1553,-0.0528],[-0.0112,0.2829,-0.2717],[0.0072,-0.0293,0.0221],[-0.1555,0.1106,0.0449],[-0.0928,0.1359,-0.0431],[-0.0274,0.0189,0.0085],[-0.0369,-0.1189,0.1559],[0.0731,0.0909,-0.164],[-0.0755,-0.105,0.1805],[-0.0491,0.4058,-0.3567],[-0.041,0.101,-0.06],[0.2032,-0.1533,-0.0499],[-0.0856,-0.0369,0.1225],[-0.0089,-0.0569,0.0658],[0.106,-0.0959,-0.01],[0.0366,-0.0401,0.0035],[0.1811,-0.1767,-0.0044],[-0.0343,-0.234,0.2683],[0.1151,-0.2572,0.1421],[0.0856,-0.2442,0.1586],[-0.4894,0.7406,-0.2512],[0.0471,0.0523,-0.0994],[0.6013,-0.2569,-0.3445],[-0.026,0.1327,-0.1067],[0.0443,0.1109,-0.1552],[0.0017,0.0103,-0.0119],[-0.0538,0.1424,-0.0885],[0.1808,-0.2636,0.0828],[-0.1421,0.0572,0.0848],[-0.0034,-0.1927,0.1961],[-0.0319,0.0564,-0.0245],[0.1058,-0.0883,-0.0175],[0.0731,-0.1631,0.09],[-0.0783,0.0508,0.0275],[-0.0483,0.0022,0.0461],[-0.0259,0.0659,-0.0399],[0.0071,0.0734,-0.0805],[0.2187,-0.0323,-0.1864]],"m2_map":{"hikaru":{"b3|Nf6":[["Bb2",102]],"e4|c6":[["Nc3",87],["Nf3",46],["d3",5],["Bc4",2]],"b3|c5":[["Bb2",27]],"b3|e5":[["Bb2",102]],"Nf3|d5":[["e3",12],["g3",2],["b3",2]],"e4|c5":[["Nc3",157],["Nf3",120],["c3",4],["d3",1]],"b3|g6":[["Bb2",12]],"b3|d5":[["Bb2",112],["Nf3",1]],"b3|Other":[["Bb2",54],["e4",1]],"Other|g6":[["e4",2],["Nd2",1]],"d4|g6":[["Nf3",8],["e4",2],["e3",1]],"e4|e5":[["Nc3",133],["Bc4",54],["Nf3",41],["d3",1]],"e4|Other":[["Nc3",139],["d4",28],["Qe2",23],["d3",20]],"e4|g6":[["Nc3",22],["d4",10],["d3",1],["Bc4",1]],"e4|d5":[["Nc3",46],["exd5",14]],"Other|e5":[["c4",3],["Nf3",1]],"Other|Nf6":[["c4",5]],"e4|Nf6":[["Nc3",45],["d3",4]],"d4|Nf6":[["Nf3",116],["Bg5",25],["c4",10],["Bf4",7]],"d4|d5":[["Nf3",70],["c4",12],["Bf4",11],["Bg5",4]],"d4|Other":[["Nf3",43],["e4",5],["Bf4",2],["c4",1]],"c4|c6":[["Nf3",3],["Nc3",2],["d4",1]],"g3|d5":[["Bg2",4],["Nf3",1]],"Other|d5":[["Nf3",5],["c4",3],["b3",1]],"d4|c5":[["Nf3",16],["dxc5",1]],"Nf3|Nf6":[["c4",10],["b3",8],["g3",2]],"c4|Other":[["Nf3",47],["Nc3",9],["d4",3],["g3",2]],"c4|Nf6":[["Nc3",24],["Nf3",1]],"c4|e5":[["Nc3",34]],"c4|g6":[["Nc3",3],["d4",1],["g3",1]],"d4|c6":[["Nf3",3]],"Other|c5":[["Nf3",1],["e4",1],["Nc3",1]],"c4|c5":[["g3",6],["Nc3",2],["e3",2],["b3",2]],"d4|e5":[["Nf3",2],["dxe5",1]],"Other|Other":[["b3",1],["b5",1],["c3",1]]},"denlaz":{"d4|Other":[["Nf3",11],["c4",9],["Bg5",1]],"d4|d5":[["c4",62],["Nf3",11]],"d4|Nf6":[["c4",91],["Nf3",14],["g3",1]],"e4|e5":[["Nf3",31]],"d4|g6":[["c4",7]],"c4|Other":[["Nc3",9],["g3",7],["Nf3",2]],"e4|Other":[["d4",16],["Nf3",1]],"Nf3|Nf6":[["g3",23],["b3",5],["c4",1]],"c4|Nf6":[["Nc3",6]],"Nf3|d5":[["g3",19],["e3",1],["b3",1]],"c4|e5":[["Nc3",5]],"e4|c6":[["d4",10],["Nc3",1],["Nf3",1]],"e4|c5":[["Nf3",23],["c3",3]]},"firouzja2003":{"d4|g6":[["c4",2],["e4",1]],"e4|e5":[["Nf3",66],["Nc3",9],["d4",2],["f4",2]],"d4|Nf6":[["c4",36],["Nf3",7],["Bf4",3],["c3",2]],"e4|c5":[["Nf3",54],["Nc3",8],["c3",3],["d4",2]],"e4|Nf6":[["e5",4],["Nc3",4],["d4",1],["d3",1]],"e4|c6":[["d4",18],["Nc3",5],["Nf3",3]],"d4|Other":[["c4",5],["e4",2]],"e4|Other":[["d4",28],["Nc3",9],["d3",6],["Nf3",3]],"d4|d5":[["c4",25],["Nf3",7],["Bf4",2],["Nc3",1]],"e4|d5":[["exd5",8],["Nc3",2]],"e4|g6":[["Nc3",2],["d4",2],["d3",1]],"Other|Nf6":[["d4",4]],"d4|c5":[["d5",4],["c4",2],["Nf3",1],["e3",1]],"Nf3|c5":[["b3",3]],"Nf3|Nf6":[["b3",3],["g3",2]]},"hansontwitch":{"e4|e5":[["Nf3",31]],"e4|c5":[["Nf3",34]],"e4|c6":[["Nf3",5],["d4",4]],"e4|d5":[["exd5",4]],"d4|d5":[["Nc3",4],["Bf4",1]],"c4|e5":[["g3",4]],"c4|Nf6":[["g3",3],["Nc3",2],["Nf3",2]],"d4|Nf6":[["c4",4],["Nc3",4]],"Nf3|Nf6":[["g3",2],["e3",1],["d4",1]],"e4|Other":[["d4",9],["Nf3",1]],"d4|Other":[["e4",2],["d5",1],["Nc3",1]],"e4|g6":[["d4",3]]},"gurelediz":{"e4|e5":[["Nc3",28],["Nf3",21],["f4",1],["d4",1]],"Nf3|g6":[["b3",1],["g3",1],["d4",1]],"b3|d5":[["Bb2",44],["e3",7]],"e4|c5":[["Nf3",27],["Nc3",21],["g3",4],["c3",1]],"d4|d5":[["Nf3",49],["c4",3],["Bg5",2],["Nc3",1]],"e4|Nf6":[["Nc3",9],["e5",3]],"b3|g6":[["Bb2",14]],"e4|Other":[["Nc3",10],["d4",7],["Qe2",5]],"b3|e5":[["Bb2",19],["e3",1]],"b3|Nf6":[["Bb2",22]],"b3|Other":[["Bb2",15]],"d4|Nf6":[["Nf3",95],["Bg5",20],["c4",10],["Nc3",4]],"c4|Nf6":[["Nf3",11],["Nc3",2],["g3",2]],"b3|c5":[["Bb2",5]],"e4|c6":[["Nc3",12],["Nf3",5],["d4",1]],"b3|c6":[["Bb2",6]],"e4|g6":[["d4",7],["Nc3",3]],"Nf3|Nf6":[["g3",4],["d4",1],["e4",1]],"d4|g6":[["Nf3",4],["h4",2]],"Nf3|Other":[["b3",2],["g3",1],["d3",1]],"c4|g6":[["Nf3",2],["g3",1],["Nc3",1]],"c4|Other":[["Nc3",5],["Nf3",4],["b3",3],["d4",1]],"e4|d5":[["exd5",4],["Nc3",3]],"c4|e5":[["g3",2],["Nf3",2],["Nc3",1],["b3",1]],"d4|Other":[["Nf3",20],["Nc3",3],["e4",3]],"Nf3|d5":[["g3",2],["d4",1]]},"gmbrewchess":{"e4|c5":[["Nf3",85],["Nc3",11],["c3",2],["f4",2]],"d4|Nf6":[["c4",87],["Nf3",15],["Bg5",5],["c3",3]],"Nf3|d5":[["e3",13],["g3",3],["d4",2]],"d4|d5":[["Nf3",20],["c4",16],["c3",2]],"Nf3|Nf6":[["c4",9],["d4",8],["b3",2],["g3",2]],"e4|e5":[["Nf3",59],["Bc4",2],["Nc3",1],["Ne2",1]],"e4|d5":[["exd5",7],["Nc3",3]],"d4|Other":[["e4",3],["c4",3],["Bg5",2],["c3",1]],"e4|Other":[["d4",29],["Qe2",8],["Nf3",3],["Nc3",2]],"e4|g6":[["d4",9]],"e4|c6":[["d4",23],["Nf3",3],["Nc3",2],["d3",1]],"Other|d5":[["Nf3",4]],"e4|Nf6":[["e5",10],["Nc3",3]],"Nf3|c5":[["e4",3]],"b3|Nf6":[["Bb2",3],["d3",1]],"Nf3|c6":[["e4",2],["d4",2],["d3",1],["c4",1]],"d4|c5":[["dxc5",1],["Nf3",1],["d5",1],["c3",1]],"Nf3|Other":[["d4",3],["c4",3],["Nxg5",1],["e4",1]],"g3|Nf6":[["Bg2",4]],"d4|g6":[["e4",4],["Nf3",2],["c4",2],["e3",1]],"Nf3|g6":[["d4",3],["g3",2],["c4",2]],"g3|d5":[["Bg2",6]],"Other|Nf6":[["d4",4],["Nf3",1],["Be2",1],["c4",1]],"Other|g6":[["Nf3",2],["e4",1],["d4",1]],"Other|e5":[["Nc3",1],["d3",1],["c4",1],["Nf3",1]]},"vi_pranav":{"e4|Other":[["d4",22],["d3",2],["Nf3",1]],"d4|Nf6":[["Nf3",51],["Nc3",15],["c4",2],["Bg5",1]],"e4|c5":[["Nf3",79],["Nc3",16],["c3",2]],"e4|c6":[["d4",13],["Nf3",3],["Nc3",1]],"Nf3|d5":[["d4",35],["g3",33],["b3",4],["c4",1]],"Nf3|Nf6":[["d4",58],["g3",22],["b3",3],["c4",1]],"Nf3|c5":[["d4",10],["g3",8],["e4",5],["b3",3]],"e4|e5":[["Nf3",38],["Nc3",3]],"d4|d5":[["Nf3",23],["Nc3",6],["c4",1]],"Nf3|g6":[["d4",13],["g3",1]],"Nf3|Other":[["d4",24],["g3",6],["c4",1]],"Nf3|c6":[["d4",6],["g3",1]],"Nf3|e5":[["d4",3],["Nxe5",1]],"c4|Other":[["d4",1],["g3",1],["Nf3",1]],"b3|e5":[["Bb2",4]],"d4|Other":[["Nf3",8],["Nc3",3],["e4",2]],"b3|d5":[["Bb2",3]],"e4|d5":[["exd5",5]],"d4|g6":[["e4",2],["Nf3",1]],"d4|c5":[["Nf3",2],["d5",1]]},"polish_fighter3000":{"e4|e5":[["Nf3",51],["f4",2],["Bc4",1]],"d4|Nf6":[["c4",46],["Nf3",43],["Nc3",3],["Bg5",1]],"Nf3|Nf6":[["g3",6],["c4",3],["b3",2],["e3",1]],"d4|g6":[["e4",5],["Nf3",4],["c4",2],["Bf4",1]],"b3|d5":[["Bb2",7]],"e4|d5":[["exd5",3],["Nc3",2]],"Other|Other":[["g4",1],["h3",1],["a3",1]],"b3|e5":[["Bb2",5]],"d4|d5":[["c4",23],["Nf3",17],["Bf4",3],["Nc3",1]],"e4|Other":[["d4",15],["Nf3",2]],"e4|c5":[["Nf3",36],["g3",1],["Nc3",1],["b4",1]],"c4|Other":[["Nc3",3],["Nf3",1]],"Nf3|d5":[["g3",2],["e3",1],["c4",1]],"d4|Other":[["Nf3",7],["c4",6],["Bg5",1],["e4",1]],"b3|Nf6":[["Bb2",5]],"e4|c6":[["d4",4],["Nf3",3]],"e4|Nf6":[["e5",4]],"Other|e5":[["e3",2],["Bb2",1]],"e4|g6":[["d4",4],["Nf3",1]]},"konavets":{"d4|Other":[["Nf3",14],["e4",2],["c4",1],["g4",1]],"e4|e5":[["Nf3",47],["Nc3",17],["f4",1]],"e4|Other":[["Nc3",16],["d4",15],["Qe2",5],["Nf3",2]],"d4|Nf6":[["Nf3",58],["c4",7],["Bg5",3],["Nc3",1]],"e4|c6":[["Nc3",21],["d4",16],["Nf3",4]],"e4|c5":[["Nf3",53],["Nc3",18]],"c4|Nf6":[["Nc3",4],["g3",1]],"c4|e5":[["g3",3]],"d4|d5":[["Nf3",33],["c4",7]],"e4|Nf6":[["e5",7],["Nc3",5],["Nf3",1],["d3",1]],"d4|c6":[["Nf3",3]],"d4|c5":[["Nf3",4]],"e4|g6":[["d4",5],["Nc3",3],["Nf3",3],["h4",2]],"d4|e5":[["Nf3",3],["dxe5",2]],"d4|g6":[["Nf3",6],["e4",1]],"e4|d5":[["exd5",5],["Nc3",3]],"Nf3|Nf6":[["b3",3]],"Nf3|d5":[["g3",3],["c4",3]],"c4|Other":[["g3",3]]},"grischuk":{"e4|e5":[["Nf3",88]],"e4|c6":[["d4",19],["c3",1]],"e4|c5":[["Nf3",87]],"e4|Other":[["Nf3",30],["d4",17]],"e4|g6":[["d4",4]],"e4|Nf6":[["e5",4]],"e4|d5":[["exd5",8]]},"lyonbeast":{"c4|c5":[["Nf3",3],["Nc3",1]],"c4|Other":[["Nf3",3],["g3",2]],"e4|Other":[["d4",17],["Nf3",5],["Nc3",1],["b3",1]],"e4|c5":[["Nf3",45],["Nc3",8],["c3",2],["f4",1]],"e4|e5":[["Nf3",61],["Nc3",4],["f4",1]],"c4|Nf6":[["Nf3",3],["g3",2]],"Nf3|Other":[["c4",3],["e4",1],["g3",1]],"d4|c5":[["d5",6],["Nf3",1],["e3",1],["dxc5",1]],"d4|Other":[["c4",2],["Nc3",2],["Nf3",1]],"d4|d5":[["c4",7],["Nc3",4],["Nf3",3],["Bf4",1]],"d4|Nf6":[["c4",11],["Nf3",8],["Nc3",6],["Bg5",3]],"Nf3|Nf6":[["c4",3],["d4",2],["g3",1]],"e4|Nf6":[["e5",8],["Nc3",2],["Nf3",1]],"e4|c6":[["d4",9],["Nf3",3],["Nc3",2]],"e4|d5":[["exd5",5],["Nc3",1]],"Nf3|d5":[["c4",3],["d4",1],["c3",1],["g3",1]],"d4|e5":[["dxe5",4]]},"javokhir_sindarov05":{"e4|d5":[["exd5",6],["d3",1],["e5",1]],"e4|e5":[["Nf3",17]],"e4|Other":[["d4",8],["Qe2",2],["Nf3",1]],"Nf3|Other":[["c4",6],["g3",3],["e4",2],["d4",1]],"Nf3|Nf6":[["c4",18],["g3",9],["b3",3],["d4",2]],"Nf3|e5":[["Nxe5",2],["c4",1]],"e4|c5":[["Nf3",11],["Nc3",4]],"Nf3|d5":[["g3",8],["c4",6]],"e4|c6":[["Nf3",3]],"Nf3|g6":[["c4",6],["g3",2],["d4",2]]},"magnuscarlsen":{"e4|Other":[["d4",38],["Nc3",8],["f4",7],["d3",3]],"c4|Other":[["g3",26],["Nc3",9],["e4",5],["d4",2]],"e4|c6":[["d4",16],["Nf3",14],["Nc3",4],["d3",3]],"c4|Nf6":[["Nc3",19],["g3",18],["Nf3",2]],"c4|e5":[["g3",17],["Nc3",3],["e3",1],["Nf3",1]],"Other|d5":[["d4",7],["Nf3",6],["e3",1],["f4",1]],"e4|e5":[["Nf3",83],["Nc3",35],["f4",29],["Bc4",8]],"e4|c5":[["Nf3",133],["Nc3",38],["c3",12],["h3",10]],"Nf3|d5":[["g3",19],["c4",6],["b3",1],["d3",1]],"d4|Nf6":[["c4",260],["Nc3",58],["Bf4",18],["c3",9]],"e4|Nf6":[["e5",12],["Nc3",3]],"Other|e5":[["c4",4],["d4",3],["e4",3],["a3",1]],"d4|d5":[["c4",78],["Nc3",16],["Bf4",7],["c3",7]],"b3|d5":[["Bb2",10],["Nf3",3]],"c4|c5":[["g3",6],["Nc3",1]],"Nf3|Nf6":[["g3",16],["c4",4],["d4",3]],"c4|c6":[["e4",4],["d4",2],["Nf3",2],["Qa4",1]],"Other|c5":[["e4",1],["Nf3",1],["d4",1]],"g3|d5":[["Bg2",6],["Nf3",2]],"Other|Other":[["b3",2],["e4",1],["f4",1],["d3",1]],"d4|Other":[["e4",13],["c4",12],["Nc3",5],["c3",3]],"d4|g6":[["e4",6],["c4",3],["Nc3",2]],"c4|g6":[["Nc3",3],["d4",3],["e4",2],["g3",1]],"Nf3|g6":[["g3",3],["c4",3],["d4",1]],"b3|e5":[["Bb2",4]],"g3|Nf6":[["Bg2",6]],"d4|c6":[["Nc3",3],["c4",3],["Nf3",1],["c3",1]],"Nf3|c5":[["g3",3],["b3",2],["e3",1],["e4",1]],"g3|c5":[["Bg2",3]],"g3|Other":[["Bg2",3],["Nf3",1]],"Other|Nf6":[["d4",4],["g4",1],["c4",1],["e4",1]],"e4|d5":[["exd5",6],["Nc3",2]],"Nf3|Other":[["g3",3],["e4",2]],"Nf3|c6":[["g3",3],["c4",1]],"d4|e5":[["dxe5",1],["c4",1],["Nc3",1]],"Other|g6":[["e4",1],["Na3",1],["d4",1]]},"chesswarrior7197":{"e4|e5":[["Nf3",46]],"d4|Nf6":[["c4",13],["Nc3",4]],"e4|c6":[["d4",10],["Nf3",3]],"e4|c5":[["Nf3",23]],"d4|d5":[["Nf3",2],["c4",1]],"Other|e5":[["a5",1],["e4",1],["b3",1]],"e4|Other":[["Nf3",3],["d4",2]],"e4|g6":[["d4",6],["Nf3",1]],"e4|Nf6":[["e5",2],["Nc3",1]],"d4|c6":[["c4",2],["e4",1]]},"rpragchess":{"e4|Other":[["Nc3",5],["Nf3",1],["d4",1]],"d4|d5":[["Nf3",7]],"Nf3|Nf6":[["g3",10],["b3",3],["c4",2]],"e4|c5":[["Nc3",10],["Nf3",4],["Be2",1]],"e4|e5":[["Nf3",19],["Nc3",3]],"Nf3|d5":[["g3",3],["e3",1]],"d4|Nf6":[["Nf3",8],["c4",3]],"e4|Nf6":[["Nc3",4],["d3",2],["e5",1]]},"philippians46":{"c4|g6":[["g3",14],["d3",1],["e3",1],["Nc3",1]],"c4|c5":[["g3",10],["e3",1]],"c4|Other":[["g3",56],["e3",2],["Qc2",1],["cxb5",1]],"d4|d5":[["c3",11],["Nf3",7],["c4",2]],"b3|c5":[["Bb2",8]],"e4|Other":[["d4",8],["Nc3",5],["Qe2",3],["Nf3",2]],"e4|c5":[["Nf3",37],["Bc4",2],["d4",2],["d3",1]],"Other|e5":[["c3",2],["fxe5",1],["d3",1],["a3",1]],"b3|Nf6":[["Bb2",21]],"e4|d5":[["exd5",7],["Nc3",2],["d3",1],["e5",1]],"d4|Nf6":[["c3",22],["Nf3",11],["c4",4],["Nc3",3]],"d4|g6":[["c3",17],["c4",2],["Nf3",1]],"d4|c5":[["c3",26],["Nf3",5],["dxc5",2],["c4",1]],"Other|g6":[["d4",2],["c3",2],["Ra3",1]],"d4|Other":[["c3",23],["Nf3",8],["c4",2],["e4",1]],"c4|d5":[["g3",15],["e3",1],["cxd5",1],["f3",1]],"c4|e5":[["g3",6],["Nf3",1],["Nc3",1]],"e4|e5":[["Nf3",23],["Nc3",2],["d4",1]],"e4|g6":[["d4",7],["Nc3",5],["d3",1],["h4",1]],"Other|d5":[["d4",4],["c3",1],["a3",1],["h5",1]],"b3|d5":[["Bb2",18]],"b3|Other":[["Bb2",11]],"c4|Nf6":[["g3",34],["e3",2],["b3",1]],"e4|Nf6":[["e5",3],["d3",1]],"d4|c6":[["c3",5],["Nf3",2]],"Other|c5":[["d4",2],["Nf3",1],["Qf3",1]],"Other|Nf6":[["c3",2],["Nf3",1]],"Other|Other":[["Ra3",1],["c4",1],["g3",1],["d4",1]],"d4|e5":[["c3",10],["dxe5",6],["Nf3",2]],"g3|d5":[["Bg2",1],["a3",1],["c4",1]],"c4|c6":[["g3",8],["c5",1],["Qa4",1],["b3",1]],"b3|e5":[["Bb2",11]],"Other|c6":[["d4",1],["a5",1],["Na3",1],["Ra3",1]],"e4|c6":[["c3",5],["d4",2],["c4",1],["Nf3",1]]},"faustinooro":{"Nf3|Nf6":[["c4",10],["g3",6],["e3",4],["b3",4]],"e4|c5":[["Nf3",96],["Nc3",18],["c3",4]],"e4|e5":[["Nf3",78],["Nc3",24],["Bc4",1]],"Nf3|g6":[["d4",3],["c4",1],["e4",1],["b3",1]],"d4|Nf6":[["c4",9],["Nf3",8],["Bg5",5],["c3",1]],"e4|g6":[["d4",16],["Nc3",2]],"e4|d5":[["exd5",17],["Nc3",1]],"e4|Other":[["d4",40],["Nc3",14],["Nf3",3]],"d4|g6":[["e4",5],["Nf3",2]],"d4|d5":[["c4",12],["Nf3",4],["Bf4",1],["Bg5",1]],"e4|c6":[["d4",24],["Nf3",13],["Nc3",2],["d3",1]],"d4|Other":[["e4",2],["Nf3",2],["c4",1]],"Nf3|c5":[["e3",13],["c4",4],["g3",2],["e4",2]],"Nf3|c6":[["g3",2],["d4",1]],"Nf3|d5":[["e3",25],["g3",12],["d4",6],["b3",2]],"Nf3|e5":[["Nxe5",6]],"e4|Nf6":[["e5",8],["Nc3",4],["d3",2]],"Nf3|Other":[["d4",3],["b3",1],["e3",1]],"c4|Other":[["Nc3",3],["g3",2],["Nf3",1]],"c4|Nf6":[["g3",3],["Nc3",2]]},"mishanick":{"e4|c5":[["Nf3",9]],"d4|Nf6":[["c4",290],["Nf3",3],["Bg5",1],["h4",1]],"d4|d5":[["c4",151],["Nf3",4]],"d4|Other":[["c4",35],["e4",10],["Nf3",4]],"d4|g6":[["e4",17],["c4",11]],"c4|Nf6":[["d4",3],["Nc3",3]],"c4|Other":[["Nc3",5],["d4",1]],"c4|c6":[["d4",2],["Nc3",2],["e4",1]],"e4|Other":[["d4",2],["Nc3",1]],"e4|e5":[["Nf3",7],["Bc4",1]],"c4|g6":[["d4",2],["Nc3",1]],"c4|e5":[["Nc3",5]],"c4|c5":[["Nf3",3]]},"sina-movahed":{"d4|d5":[["c4",85],["Nf3",10],["Nc3",2],["c3",1]],"d4|Nf6":[["c4",176],["Nc3",13],["Nf3",1],["c3",1]],"e4|c5":[["Nc3",43],["Nf3",38]],"e4|e5":[["Nf3",46],["Nc3",15]],"e4|Other":[["d4",22],["Nc3",3],["a3",1],["Nf3",1]],"d4|Other":[["e4",9],["c4",8]],"e4|c6":[["Nf3",22],["d4",9],["Nc3",1]],"e4|d5":[["Nc3",6],["exd5",4],["e5",1],["d3",1]],"d4|c6":[["c4",4]],"d4|c5":[["d5",4],["Nc3",2]],"d4|g6":[["e4",5],["Nc3",1],["c4",1],["Nf3",1]],"e4|Nf6":[["Nc3",3],["Nf3",1]],"Nf3|d5":[["c4",1],["d4",1],["g3",1]],"e4|g6":[["d4",7]]}},"h2h":{"gurelediz|hikaru":{"a":"gurelediz","b":"hikaru","aw":24,"d":12,"bw":35,"n":71,"top":[["e4",37],["b3",16],["d4",15]]},"hikaru|sina-movahed":{"a":"hikaru","b":"sina-movahed","aw":22,"d":3,"bw":6,"n":31,"top":[["e4",19],["d4",9],["b3",1]]},"grischuk|hikaru":{"a":"grischuk","b":"hikaru","aw":2,"d":1,"bw":4,"n":7,"top":[["e4",3],["d4",2],["Nf3",1]]},"hikaru|vi_pranav":{"a":"hikaru","b":"vi_pranav","aw":14,"d":1,"bw":4,"n":19,"top":[["e4",10],["Nf3",6],["d4",3]]},"hikaru|mishanick":{"a":"hikaru","b":"mishanick","aw":5,"d":2,"bw":2,"n":9,"top":[["d4",8],["c4",1]]},"hikaru|magnuscarlsen":{"a":"hikaru","b":"magnuscarlsen","aw":9,"d":8,"bw":12,"n":29,"top":[["e4",14],["d4",10],["b3",2]]},"hansontwitch|hikaru":{"a":"hansontwitch","b":"hikaru","aw":0,"d":2,"bw":2,"n":4,"top":[["e4",4]]},"faustinooro|hikaru":{"a":"faustinooro","b":"hikaru","aw":12,"d":7,"bw":40,"n":59,"top":[["e4",47],["d4",5],["Nf3",4]]},"hikaru|rpragchess":{"a":"hikaru","b":"rpragchess","aw":0,"d":1,"bw":0,"n":1,"top":[["d4",1]]},"denlaz|hikaru":{"a":"denlaz","b":"hikaru","aw":2,"d":4,"bw":3,"n":9,"top":[["d4",5],["e4",2],["c4",2]]},"hikaru|konavets":{"a":"hikaru","b":"konavets","aw":6,"d":0,"bw":3,"n":9,"top":[["e4",4],["d4",4],["Nf3",1]]},"hikaru|polish_fighter3000":{"a":"hikaru","b":"polish_fighter3000","aw":0,"d":2,"bw":1,"n":3,"top":[["Nf3",2],["e4",1]]},"firouzja2003|hikaru":{"a":"firouzja2003","b":"hikaru","aw":2,"d":7,"bw":6,"n":15,"top":[["e4",13],["d4",2]]},"hikaru|philippians46":{"a":"hikaru","b":"philippians46","aw":6,"d":0,"bw":3,"n":9,"top":[["e4",6],["d4",2],["b3",1]]},"hikaru|lyonbeast":{"a":"hikaru","b":"lyonbeast","aw":4,"d":1,"bw":2,"n":7,"top":[["e4",4],["d4",2],["Nf3",1]]},"denlaz|mishanick":{"a":"denlaz","b":"mishanick","aw":4,"d":4,"bw":4,"n":12,"top":[["d4",9],["e4",2],["c4",1]]},"denlaz|faustinooro":{"a":"denlaz","b":"faustinooro","aw":1,"d":1,"bw":0,"n":2,"top":[["d4",2]]},"denlaz|polish_fighter3000":{"a":"denlaz","b":"polish_fighter3000","aw":4,"d":1,"bw":4,"n":9,"top":[["d4",7],["e4",2]]},"denlaz|sina-movahed":{"a":"denlaz","b":"sina-movahed","aw":3,"d":1,"bw":2,"n":6,"top":[["e4",3],["d4",2],["Nf3",1]]},"denlaz|magnuscarlsen":{"a":"denlaz","b":"magnuscarlsen","aw":11,"d":14,"bw":23,"n":48,"top":[["d4",19],["e4",18],["c4",8]]},"denlaz|grischuk":{"a":"denlaz","b":"grischuk","aw":2,"d":2,"bw":1,"n":5,"top":[["d4",4],["e4",1]]},"denlaz|vi_pranav":{"a":"denlaz","b":"vi_pranav","aw":1,"d":1,"bw":0,"n":2,"top":[["d4",1],["Nf3",1]]},"denlaz|hansontwitch":{"a":"denlaz","b":"hansontwitch","aw":0,"d":0,"bw":1,"n":1,"top":[["Nf3",1]]},"chesswarrior7197|denlaz":{"a":"chesswarrior7197","b":"denlaz","aw":0,"d":4,"bw":0,"n":4,"top":[["d4",3],["c4",1]]},"denlaz|philippians46":{"a":"denlaz","b":"philippians46","aw":1,"d":1,"bw":1,"n":3,"top":[["d4",3]]},"denlaz|lyonbeast":{"a":"denlaz","b":"lyonbeast","aw":0,"d":1,"bw":0,"n":1,"top":[["e4",1]]},"denlaz|konavets":{"a":"denlaz","b":"konavets","aw":2,"d":0,"bw":0,"n":2,"top":[["e4",2]]},"denlaz|rpragchess":{"a":"denlaz","b":"rpragchess","aw":11,"d":6,"bw":4,"n":21,"top":[["d4",12],["e4",6],["Nf3",2]]},"firouzja2003|gurelediz":{"a":"firouzja2003","b":"gurelediz","aw":23,"d":6,"bw":11,"n":40,"top":[["e4",30],["d4",7],["b3",2]]},"firouzja2003|vi_pranav":{"a":"firouzja2003","b":"vi_pranav","aw":8,"d":9,"bw":7,"n":24,"top":[["e4",16],["d4",7],["Nf3",1]]},"firouzja2003|mishanick":{"a":"firouzja2003","b":"mishanick","aw":2,"d":0,"bw":0,"n":2,"top":[["f4",1],["d4",1]]},"firouzja2003|polish_fighter3000":{"a":"firouzja2003","b":"polish_fighter3000","aw":2,"d":1,"bw":0,"n":3,"top":[["d4",2],["e4",1]]},"firouzja2003|hansontwitch":{"a":"firouzja2003","b":"hansontwitch","aw":1,"d":4,"bw":0,"n":5,"top":[["e4",3],["d4",2]]},"firouzja2003|magnuscarlsen":{"a":"firouzja2003","b":"magnuscarlsen","aw":10,"d":12,"bw":21,"n":43,"top":[["d4",28],["e4",13],["e3",1]]},"firouzja2003|grischuk":{"a":"firouzja2003","b":"grischuk","aw":3,"d":0,"bw":0,"n":3,"top":[["e4",2],["d4",1]]},"firouzja2003|philippians46":{"a":"firouzja2003","b":"philippians46","aw":1,"d":0,"bw":0,"n":1,"top":[["e4",1]]},"firouzja2003|sina-movahed":{"a":"firouzja2003","b":"sina-movahed","aw":12,"d":1,"bw":9,"n":22,"top":[["d4",11],["e4",11]]},"firouzja2003|lyonbeast":{"a":"firouzja2003","b":"lyonbeast","aw":2,"d":0,"bw":4,"n":6,"top":[["e4",4],["Nf3",2]]},"faustinooro|firouzja2003":{"a":"faustinooro","b":"firouzja2003","aw":1,"d":0,"bw":3,"n":4,"top":[["e4",3],["Nf3",1]]},"firouzja2003|rpragchess":{"a":"firouzja2003","b":"rpragchess","aw":1,"d":0,"bw":1,"n":2,"top":[["d4",1],["e4",1]]},"firouzja2003|javokhir_sindarov05":{"a":"firouzja2003","b":"javokhir_sindarov05","aw":5,"d":6,"bw":11,"n":22,"top":[["e4",15],["Nf3",5],["d4",2]]},"gurelediz|hansontwitch":{"a":"gurelediz","b":"hansontwitch","aw":5,"d":0,"bw":1,"n":6,"top":[["d4",3],["e4",2],["c4",1]]},"hansontwitch|vi_pranav":{"a":"hansontwitch","b":"vi_pranav","aw":0,"d":0,"bw":1,"n":1,"top":[["e4",1]]},"hansontwitch|magnuscarlsen":{"a":"hansontwitch","b":"magnuscarlsen","aw":0,"d":1,"bw":6,"n":7,"top":[["e4",5],["Nf3",1],["d4",1]]},"hansontwitch|sina-movahed":{"a":"hansontwitch","b":"sina-movahed","aw":3,"d":1,"bw":0,"n":4,"top":[["e4",3],["d4",1]]},"hansontwitch|polish_fighter3000":{"a":"hansontwitch","b":"polish_fighter3000","aw":1,"d":0,"bw":1,"n":2,"top":[["e4",2]]},"hansontwitch|mishanick":{"a":"hansontwitch","b":"mishanick","aw":0,"d":0,"bw":1,"n":1,"top":[["d4",1]]},"hansontwitch|philippians46":{"a":"hansontwitch","b":"philippians46","aw":0,"d":0,"bw":1,"n":1,"top":[["d4",1]]},"gurelediz|sina-movahed":{"a":"gurelediz","b":"sina-movahed","aw":2,"d":0,"bw":2,"n":4,"top":[["b3",3],["d4",1]]},"gurelediz|vi_pranav":{"a":"gurelediz","b":"vi_pranav","aw":10,"d":5,"bw":10,"n":25,"top":[["d4",11],["e4",10],["Nf3",3]]},"faustinooro|gurelediz":{"a":"faustinooro","b":"gurelediz","aw":7,"d":1,"bw":6,"n":14,"top":[["e4",8],["d4",2],["Nf3",2]]},"gurelediz|konavets":{"a":"gurelediz","b":"konavets","aw":3,"d":1,"bw":0,"n":4,"top":[["d4",4]]},"gurelediz|philippians46":{"a":"gurelediz","b":"philippians46","aw":7,"d":5,"bw":2,"n":14,"top":[["e4",5],["c4",4],["d4",3]]},"gurelediz|magnuscarlsen":{"a":"gurelediz","b":"magnuscarlsen","aw":27,"d":15,"bw":44,"n":86,"top":[["e4",43],["d4",20],["Nf3",12]]},"gurelediz|lyonbeast":{"a":"gurelediz","b":"lyonbeast","aw":2,"d":0,"bw":1,"n":3,"top":[["d4",2],["e4",1]]},"gurelediz|mishanick":{"a":"gurelediz","b":"mishanick","aw":2,"d":0,"bw":2,"n":4,"top":[["d4",4]]},"gmbrewchess|sina-movahed":{"a":"gmbrewchess","b":"sina-movahed","aw":0,"d":0,"bw":1,"n":1,"top":[["e4",1]]},"gmbrewchess|philippians46":{"a":"gmbrewchess","b":"philippians46","aw":42,"d":19,"bw":7,"n":68,"top":[["d4",22],["Nf3",11],["c4",9]]},"gmbrewchess|mishanick":{"a":"gmbrewchess","b":"mishanick","aw":4,"d":0,"bw":4,"n":8,"top":[["d4",6],["e4",2]]},"polish_fighter3000|vi_pranav":{"a":"polish_fighter3000","b":"vi_pranav","aw":2,"d":0,"bw":0,"n":2,"top":[["e4",1],["d4",1]]},"magnuscarlsen|vi_pranav":{"a":"magnuscarlsen","b":"vi_pranav","aw":27,"d":2,"bw":8,"n":37,"top":[["e4",25],["d4",9],["c4",2]]},"sina-movahed|vi_pranav":{"a":"sina-movahed","b":"vi_pranav","aw":16,"d":3,"bw":7,"n":26,"top":[["d4",14],["e4",7],["Nf3",3]]},"mishanick|vi_pranav":{"a":"mishanick","b":"vi_pranav","aw":1,"d":0,"bw":2,"n":3,"top":[["d4",3]]},"chesswarrior7197|vi_pranav":{"a":"chesswarrior7197","b":"vi_pranav","aw":3,"d":0,"bw":4,"n":7,"top":[["e4",5],["Nf3",1],["a4",1]]},"grischuk|vi_pranav":{"a":"grischuk","b":"vi_pranav","aw":1,"d":0,"bw":0,"n":1,"top":[["e4",1]]},"faustinooro|vi_pranav":{"a":"faustinooro","b":"vi_pranav","aw":4,"d":1,"bw":3,"n":8,"top":[["Nf3",7],["e4",1]]},"philippians46|vi_pranav":{"a":"philippians46","b":"vi_pranav","aw":0,"d":1,"bw":0,"n":1,"top":[["d4",1]]},"rpragchess|vi_pranav":{"a":"rpragchess","b":"vi_pranav","aw":1,"d":1,"bw":3,"n":5,"top":[["Nf3",2],["e4",2],["b3",1]]},"polish_fighter3000|sina-movahed":{"a":"polish_fighter3000","b":"sina-movahed","aw":1,"d":0,"bw":2,"n":3,"top":[["e4",3]]},"magnuscarlsen|polish_fighter3000":{"a":"magnuscarlsen","b":"polish_fighter3000","aw":8,"d":6,"bw":7,"n":21,"top":[["e4",10],["d4",6],["Nf3",3]]},"faustinooro|polish_fighter3000":{"a":"faustinooro","b":"polish_fighter3000","aw":0,"d":1,"bw":0,"n":1,"top":[["e4",1]]},"gmbrewchess|polish_fighter3000":{"a":"gmbrewchess","b":"polish_fighter3000","aw":3,"d":2,"bw":3,"n":8,"top":[["e4",7],["d4",1]]},"mishanick|polish_fighter3000":{"a":"mishanick","b":"polish_fighter3000","aw":3,"d":0,"bw":1,"n":4,"top":[["d4",4]]},"chesswarrior7197|polish_fighter3000":{"a":"chesswarrior7197","b":"polish_fighter3000","aw":2,"d":0,"bw":0,"n":2,"top":[["e4",2]]},"philippians46|polish_fighter3000":{"a":"philippians46","b":"polish_fighter3000","aw":0,"d":0,"bw":1,"n":1,"top":[["d4",1]]},"konavets|mishanick":{"a":"konavets","b":"mishanick","aw":2,"d":1,"bw":0,"n":3,"top":[["d4",2],["e4",1]]},"konavets|magnuscarlsen":{"a":"konavets","b":"magnuscarlsen","aw":7,"d":2,"bw":4,"n":13,"top":[["e4",6],["d4",4],["c4",2]]},"konavets|sina-movahed":{"a":"konavets","b":"sina-movahed","aw":9,"d":0,"bw":10,"n":19,"top":[["d4",10],["e4",9]]},"grischuk|konavets":{"a":"grischuk","b":"konavets","aw":0,"d":0,"bw":1,"n":1,"top":[["e4",1]]},"faustinooro|konavets":{"a":"faustinooro","b":"konavets","aw":0,"d":0,"bw":2,"n":2,"top":[["Nf3",1],["e4",1]]},"konavets|philippians46":{"a":"konavets","b":"philippians46","aw":9,"d":2,"bw":7,"n":18,"top":[["e4",14],["d4",3],["b3",1]]},"grischuk|magnuscarlsen":{"a":"grischuk","b":"magnuscarlsen","aw":1,"d":0,"bw":2,"n":3,"top":[["e4",2],["d4",1]]},"grischuk|mishanick":{"a":"grischuk","b":"mishanick","aw":2,"d":0,"bw":3,"n":5,"top":[["e4",3],["d4",2]]},"grischuk|lyonbeast":{"a":"grischuk","b":"lyonbeast","aw":0,"d":1,"bw":0,"n":1,"top":[["e4",1]]},"lyonbeast|vi_pranav":{"a":"lyonbeast","b":"vi_pranav","aw":0,"d":0,"bw":1,"n":1,"top":[["e4",1]]},"javokhir_sindarov05|lyonbeast":{"a":"javokhir_sindarov05","b":"lyonbeast","aw":1,"d":0,"bw":1,"n":2,"top":[["e4",2]]},"chesswarrior7197|lyonbeast":{"a":"chesswarrior7197","b":"lyonbeast","aw":1,"d":1,"bw":0,"n":2,"top":[["e4",1],["d4",1]]},"lyonbeast|mishanick":{"a":"lyonbeast","b":"mishanick","aw":0,"d":1,"bw":0,"n":1,"top":[["d4",1]]},"faustinooro|lyonbeast":{"a":"faustinooro","b":"lyonbeast","aw":3,"d":0,"bw":0,"n":3,"top":[["e4",3]]},"lyonbeast|sina-movahed":{"a":"lyonbeast","b":"sina-movahed","aw":0,"d":1,"bw":3,"n":4,"top":[["d4",2],["Nf3",1],["e4",1]]},"lyonbeast|magnuscarlsen":{"a":"lyonbeast","b":"magnuscarlsen","aw":0,"d":2,"bw":1,"n":3,"top":[["d4",2],["e4",1]]},"hikaru|javokhir_sindarov05":{"a":"hikaru","b":"javokhir_sindarov05","aw":2,"d":0,"bw":0,"n":2,"top":[["e4",2]]},"javokhir_sindarov05|philippians46":{"a":"javokhir_sindarov05","b":"philippians46","aw":0,"d":1,"bw":0,"n":1,"top":[["Nf3",1]]},"javokhir_sindarov05|magnuscarlsen":{"a":"javokhir_sindarov05","b":"magnuscarlsen","aw":6,"d":2,"bw":13,"n":21,"top":[["e4",16],["d4",4],["c4",1]]},"chesswarrior7197|magnuscarlsen":{"a":"chesswarrior7197","b":"magnuscarlsen","aw":8,"d":8,"bw":9,"n":25,"top":[["e4",18],["d4",5],["c4",1]]},"magnuscarlsen|mishanick":{"a":"magnuscarlsen","b":"mishanick","aw":17,"d":5,"bw":11,"n":33,"top":[["d4",22],["e4",7],["c4",4]]},"faustinooro|magnuscarlsen":{"a":"faustinooro","b":"magnuscarlsen","aw":2,"d":5,"bw":11,"n":18,"top":[["e4",12],["d4",6]]},"magnuscarlsen|sina-movahed":{"a":"magnuscarlsen","b":"sina-movahed","aw":57,"d":12,"bw":19,"n":88,"top":[["e4",60],["d4",21],["c4",4]]},"magnuscarlsen|philippians46":{"a":"magnuscarlsen","b":"philippians46","aw":9,"d":2,"bw":1,"n":12,"top":[["d4",9],["e4",2],["b3",1]]},"chesswarrior7197|gurelediz":{"a":"chesswarrior7197","b":"gurelediz","aw":0,"d":0,"bw":2,"n":2,"top":[["e4",2]]},"chesswarrior7197|mishanick":{"a":"chesswarrior7197","b":"mishanick","aw":0,"d":0,"bw":1,"n":1,"top":[["e4",1]]},"chesswarrior7197|sina-movahed":{"a":"chesswarrior7197","b":"sina-movahed","aw":15,"d":3,"bw":8,"n":26,"top":[["e4",20],["d4",5],["c4",1]]},"rpragchess|sina-movahed":{"a":"rpragchess","b":"sina-movahed","aw":13,"d":0,"bw":8,"n":21,"top":[["e4",11],["d4",7],["Nf3",3]]},"mishanick|philippians46":{"a":"mishanick","b":"philippians46","aw":5,"d":1,"bw":10,"n":16,"top":[["d4",10],["e4",6]]},"philippians46|sina-movahed":{"a":"philippians46","b":"sina-movahed","aw":2,"d":1,"bw":4,"n":7,"top":[["e4",4],["d4",2],["a3",1]]},"faustinooro|sina-movahed":{"a":"faustinooro","b":"sina-movahed","aw":12,"d":1,"bw":12,"n":25,"top":[["e4",18],["d4",6],["Nf3",1]]},"faustinooro|mishanick":{"a":"faustinooro","b":"mishanick","aw":0,"d":0,"bw":1,"n":1,"top":[["d4",1]]},"mishanick|sina-movahed":{"a":"mishanick","b":"sina-movahed","aw":2,"d":2,"bw":2,"n":6,"top":[["d4",5],["c4",1]]}}},"sf":{"n_audited":5044,"n_multipv_examples":4228,"n_train":3171,"n_test":1057,"beta_only":1.983,"beta_full":0.926,"beta_asym":1.831,"metrics":{"uniform":{"ll":1.3769,"ppl":3.962,"acc":0.2532,"kendall_tau":null},"beta_only":{"ll":1.1109,"ppl":3.037,"acc":0.5894,"kendall_tau":1.0},"beta_plus_asym":{"ll":1.0999,"ppl":3.004,"acc":0.5894,"kendall_tau":0.9985},"beta_plus_traits":{"ll":1.0491,"ppl":2.855,"acc":0.5875,"kendall_tau":0.979},"beta_plus_traits_asym":{"ll":1.047,"ppl":2.849,"acc":0.5866,"kendall_tau":0.9783}},"paired_tests_vs_beta":{"beta_plus_asym":{"mean_diff":-0.011,"z":-2.45,"p_value":0.0143},"beta_plus_traits":{"mean_diff":-0.0618,"z":-5.108,"p_value":0.0},"beta_plus_traits_asym":{"mean_diff":-0.0639,"z":-5.35,"p_value":0.0}},"asym_coefs_with_traits":{"clock_pressure_x_risk":0.0883,"eval_deficit_x_risk":0.1927,"log_knodes_x_cp_loss":1.4069,"clock_pressure_x_best":-0.2311,"same_session_streak_x_risk":0.2205},"asym_coefs_only":{"clock_pressure_x_risk":1.5936,"eval_deficit_x_risk":0.3539,"log_knodes_x_cp_loss":2.1501,"clock_pressure_x_best":0.645,"same_session_streak_x_risk":0.2493},"complexity_regression":{"n":4499,"r2":0.2336,"coefs":{"intercept":{"coef":-1.042,"se":0.121,"t":-8.61},"log1p_clock":{"coef":0.3797,"se":0.0145,"t":26.14},"log1p_knodes":{"coef":0.1388,"se":0.02,"t":6.95},"gap_100cp":{"coef":-0.1389,"se":0.011,"t":-12.62},"depth_diff_100cp":{"coef":0.3525,"se":0.0473,"t":7.46},"is_opening":{"coef":-0.7331,"se":0.0331,"t":-22.17},"is_endgame":{"coef":-0.0696,"se":0.0303,"t":-2.3}}},"player_stats":{"chesswarrior7197":{"moves":207,"acpl":25.5,"median_cp_loss":1.0,"mean_wdl_loss":0.0369,"engine_best_rate":0.4638,"blunder_rate_150":0.0531,"acpl_low_clk_lt25s":null,"acpl_high_clk_ge60s":21.3,"acpl_after_loss":29.9,"acpl_after_win":21.2,"n_low_clk":0,"n_high_clk":163},"denlaz":{"moves":307,"acpl":15.0,"median_cp_loss":0.0,"mean_wdl_loss":0.0174,"engine_best_rate":0.557,"blunder_rate_150":0.0065,"acpl_low_clk_lt25s":0.0,"acpl_high_clk_ge60s":11.4,"acpl_after_loss":9.9,"acpl_after_win":17.2,"n_low_clk":2,"n_high_clk":279},"faustinooro":{"moves":233,"acpl":25.5,"median_cp_loss":4.0,"mean_wdl_loss":0.0281,"engine_best_rate":0.4292,"blunder_rate_150":0.0429,"acpl_low_clk_lt25s":23.3,"acpl_high_clk_ge60s":22.4,"acpl_after_loss":33.2,"acpl_after_win":24.1,"n_low_clk":6,"n_high_clk":96},"firouzja2003":{"moves":245,"acpl":22.3,"median_cp_loss":1.0,"mean_wdl_loss":0.0239,"engine_best_rate":0.4735,"blunder_rate_150":0.0327,"acpl_low_clk_lt25s":65.4,"acpl_high_clk_ge60s":11.2,"acpl_after_loss":28.5,"acpl_after_win":22.5,"n_low_clk":20,"n_high_clk":139},"gmbrewchess":{"moves":74,"acpl":40.8,"median_cp_loss":6.0,"mean_wdl_loss":0.0422,"engine_best_rate":0.4054,"blunder_rate_150":0.0811,"acpl_low_clk_lt25s":52.1,"acpl_high_clk_ge60s":33.4,"acpl_after_loss":null,"acpl_after_win":44.1,"n_low_clk":27,"n_high_clk":46},"grischuk":{"moves":137,"acpl":15.0,"median_cp_loss":0.0,"mean_wdl_loss":0.0187,"engine_best_rate":0.5985,"blunder_rate_150":0.0219,"acpl_low_clk_lt25s":null,"acpl_high_clk_ge60s":14.8,"acpl_after_loss":null,"acpl_after_win":15.5,"n_low_clk":0,"n_high_clk":131},"gurelediz":{"moves":324,"acpl":30.5,"median_cp_loss":2.5,"mean_wdl_loss":0.039,"engine_best_rate":0.463,"blunder_rate_150":0.0463,"acpl_low_clk_lt25s":22.6,"acpl_high_clk_ge60s":22.3,"acpl_after_loss":29.3,"acpl_after_win":33.5,"n_low_clk":30,"n_high_clk":161},"hansontwitch":{"moves":157,"acpl":19.0,"median_cp_loss":0.0,"mean_wdl_loss":0.0234,"engine_best_rate":0.5414,"blunder_rate_150":0.0191,"acpl_low_clk_lt25s":null,"acpl_high_clk_ge60s":18.7,"acpl_after_loss":12.7,"acpl_after_win":25.0,"n_low_clk":0,"n_high_clk":154},"hikaru":{"moves":661,"acpl":19.5,"median_cp_loss":0.0,"mean_wdl_loss":0.0258,"engine_best_rate":0.4917,"blunder_rate_150":0.0257,"acpl_low_clk_lt25s":17.6,"acpl_high_clk_ge60s":15.0,"acpl_after_loss":15.3,"acpl_after_win":18.8,"n_low_clk":19,"n_high_clk":433},"javokhir_sindarov05":{"moves":144,"acpl":39.2,"median_cp_loss":1.5,"mean_wdl_loss":0.0271,"engine_best_rate":0.4653,"blunder_rate_150":0.0625,"acpl_low_clk_lt25s":109.2,"acpl_high_clk_ge60s":23.5,"acpl_after_loss":null,"acpl_after_win":39.2,"n_low_clk":24,"n_high_clk":77},"konavets":{"moves":74,"acpl":34.2,"median_cp_loss":9.5,"mean_wdl_loss":0.0445,"engine_best_rate":0.4324,"blunder_rate_150":0.027,"acpl_low_clk_lt25s":33.0,"acpl_high_clk_ge60s":27.3,"acpl_after_loss":38.9,"acpl_after_win":29.4,"n_low_clk":8,"n_high_clk":26},"lyonbeast":{"moves":137,"acpl":22.1,"median_cp_loss":0.0,"mean_wdl_loss":0.0239,"engine_best_rate":0.5547,"blunder_rate_150":0.0438,"acpl_low_clk_lt25s":null,"acpl_high_clk_ge60s":20.1,"acpl_after_loss":42.2,"acpl_after_win":11.3,"n_low_clk":0,"n_high_clk":77},"magnuscarlsen":{"moves":1062,"acpl":22.0,"median_cp_loss":0.0,"mean_wdl_loss":0.0234,"engine_best_rate":0.532,"blunder_rate_150":0.0358,"acpl_low_clk_lt25s":24.3,"acpl_high_clk_ge60s":16.0,"acpl_after_loss":41.8,"acpl_after_win":17.9,"n_low_clk":47,"n_high_clk":848},"mishanick":{"moves":316,"acpl":19.4,"median_cp_loss":1.0,"mean_wdl_loss":0.029,"engine_best_rate":0.462,"blunder_rate_150":0.0316,"acpl_low_clk_lt25s":2.9,"acpl_high_clk_ge60s":18.5,"acpl_after_loss":26.0,"acpl_after_win":18.4,"n_low_clk":10,"n_high_clk":261},"philippians46":{"moves":165,"acpl":55.3,"median_cp_loss":1.0,"mean_wdl_loss":0.0384,"engine_best_rate":0.4788,"blunder_rate_150":0.0909,"acpl_low_clk_lt25s":125.9,"acpl_high_clk_ge60s":40.4,"acpl_after_loss":123.2,"acpl_after_win":19.6,"n_low_clk":30,"n_high_clk":129},"polish_fighter3000":{"moves":136,"acpl":20.9,"median_cp_loss":0.0,"mean_wdl_loss":0.0183,"engine_best_rate":0.5221,"blunder_rate_150":0.0147,"acpl_low_clk_lt25s":null,"acpl_high_clk_ge60s":20.3,"acpl_after_loss":null,"acpl_after_win":18.1,"n_low_clk":0,"n_high_clk":124},"rpragchess":{"moves":84,"acpl":18.2,"median_cp_loss":0.0,"mean_wdl_loss":0.0169,"engine_best_rate":0.6429,"blunder_rate_150":0.0238,"acpl_low_clk_lt25s":null,"acpl_high_clk_ge60s":18.7,"acpl_after_loss":18.2,"acpl_after_win":null,"n_low_clk":0,"n_high_clk":82},"sina-movahed":{"moves":310,"acpl":39.9,"median_cp_loss":3.0,"mean_wdl_loss":0.0339,"engine_best_rate":0.4548,"blunder_rate_150":0.071,"acpl_low_clk_lt25s":79.1,"acpl_high_clk_ge60s":33.1,"acpl_after_loss":42.2,"acpl_after_win":38.3,"n_low_clk":25,"n_high_clk":240},"vi_pranav":{"moves":271,"acpl":25.4,"median_cp_loss":0.0,"mean_wdl_loss":0.022,"engine_best_rate":0.5166,"blunder_rate_150":0.0406,"acpl_low_clk_lt25s":null,"acpl_high_clk_ge60s":17.7,"acpl_after_loss":66.7,"acpl_after_win":19.6,"n_low_clk":0,"n_high_clk":171}},"fitted_traits":{"chesswarrior7197":{"risk_appetite":-0.063,"sharpness_pref":0.706,"endgame_grind":0.186,"novelty_drive":-0.969,"tilt_sensitivity":0.347,"time_trouble_calm":-0.2},"denlaz":{"risk_appetite":-0.29,"sharpness_pref":0.269,"endgame_grind":-0.059,"novelty_drive":-1.57,"tilt_sensitivity":-0.136,"time_trouble_calm":0.148},"faustinooro":{"risk_appetite":-0.859,"sharpness_pref":-0.266,"endgame_grind":0.029,"novelty_drive":-0.509,"tilt_sensitivity":-0.052,"time_trouble_calm":-0.491},"firouzja2003":{"risk_appetite":-0.683,"sharpness_pref":-0.005,"endgame_grind":0.168,"novelty_drive":-0.677,"tilt_sensitivity":-0.097,"time_trouble_calm":-0.064},"gmbrewchess":{"risk_appetite":-0.05,"sharpness_pref":0.194,"endgame_grind":-0.048,"novelty_drive":-0.821,"tilt_sensitivity":0.054,"time_trouble_calm":-0.678},"grischuk":{"risk_appetite":-0.585,"sharpness_pref":0.827,"endgame_grind":0.0,"novelty_drive":-1.217,"tilt_sensitivity":0.088,"time_trouble_calm":0.226},"gurelediz":{"risk_appetite":-0.746,"sharpness_pref":0.971,"endgame_grind":-0.301,"novelty_drive":-0.616,"tilt_sensitivity":0.244,"time_trouble_calm":-0.421},"hansontwitch":{"risk_appetite":-0.174,"sharpness_pref":0.309,"endgame_grind":0.009,"novelty_drive":-1.377,"tilt_sensitivity":-0.078,"time_trouble_calm":-0.312},"hikaru":{"risk_appetite":-0.494,"sharpness_pref":0.841,"endgame_grind":-0.28,"novelty_drive":-0.629,"tilt_sensitivity":-0.119,"time_trouble_calm":1.052},"javokhir_sindarov05":{"risk_appetite":0.226,"sharpness_pref":0.531,"endgame_grind":-0.11,"novelty_drive":-0.83,"tilt_sensitivity":-0.104,"time_trouble_calm":-0.407},"konavets":{"risk_appetite":0.156,"sharpness_pref":0.112,"endgame_grind":0.014,"novelty_drive":-1.092,"tilt_sensitivity":0.06,"time_trouble_calm":-0.339},"lyonbeast":{"risk_appetite":-0.155,"sharpness_pref":0.156,"endgame_grind":-0.001,"novelty_drive":-1.202,"tilt_sensitivity":-0.174,"time_trouble_calm":-0.106},"magnuscarlsen":{"risk_appetite":-0.807,"sharpness_pref":1.524,"endgame_grind":0.07,"novelty_drive":-1.281,"tilt_sensitivity":1.135,"time_trouble_calm":-0.257},"mishanick":{"risk_appetite":-0.728,"sharpness_pref":0.501,"endgame_grind":-0.107,"novelty_drive":-0.816,"tilt_sensitivity":0.232,"time_trouble_calm":-0.891},"philippians46":{"risk_appetite":0.061,"sharpness_pref":-0.415,"endgame_grind":0.073,"novelty_drive":-1.221,"tilt_sensitivity":0.207,"time_trouble_calm":-0.237},"polish_fighter3000":{"risk_appetite":-1.084,"sharpness_pref":0.304,"endgame_grind":-0.069,"novelty_drive":-0.706,"tilt_sensitivity":0.012,"time_trouble_calm":0.156},"rpragchess":{"risk_appetite":-0.506,"sharpness_pref":0.104,"endgame_grind":-0.021,"novelty_drive":-0.68,"tilt_sensitivity":-0.075,"time_trouble_calm":0.132},"sina-movahed":{"risk_appetite":-0.298,"sharpness_pref":0.739,"endgame_grind":0.038,"novelty_drive":-0.868,"tilt_sensitivity":0.264,"time_trouble_calm":-0.208},"vi_pranav":{"risk_appetite":-0.473,"sharpness_pref":0.362,"endgame_grind":0.159,"novelty_drive":-1.152,"tilt_sensitivity":-0.119,"time_trouble_calm":-0.287}}},"bt":{"n_players":19,"n_train":7461,"n_test":2498,"models":{"flat_bt":{"elo_mu":3180.9,"elo_sd":196.8,"ll":0.6979,"acc":0.7226,"brier":0.3925,"params":{"gamma":1.1256,"alpha0":0.5823,"alpha1":0.0,"beta0":-1.199,"beta1":0.0,"tc_alpha_bullet":0.0,"tc_alpha_rapid":0.0,"tc_beta_bullet":0.0,"tc_beta_rapid":0.0},"implied_even_wdl":{"low_-2":{"win":0.498,"draw":0.1298,"loss":0.3722},"avg_0":{"win":0.498,"draw":0.1298,"loss":0.3722},"elite_+2":{"win":0.498,"draw":0.1298,"loss":0.3722}},"player_u":{}},"strength_bt":{"elo_mu":3180.9,"elo_sd":196.8,"ll":0.6977,"acc":0.7222,"brier":0.3924,"params":{"gamma":1.1225,"alpha0":0.5877,"alpha1":-0.0127,"beta0":-1.2007,"beta1":0.015,"tc_alpha_bullet":0.0,"tc_alpha_rapid":0.0,"tc_beta_bullet":0.0,"tc_beta_rapid":0.0},"implied_even_wdl":{"low_-2":{"win":0.5034,"draw":0.1261,"loss":0.3705},"avg_0":{"win":0.4987,"draw":0.1296,"loss":0.3717},"elite_+2":{"win":0.494,"draw":0.1331,"loss":0.3729}},"player_u":{}},"strength_bt_tc":{"elo_mu":3180.9,"elo_sd":196.8,"ll":0.6901,"acc":0.723,"brier":0.3902,"params":{"gamma":1.0852,"alpha0":0.6582,"alpha1":-0.0062,"beta0":-1.2004,"beta1":0.462,"tc_alpha_bullet":-0.1073,"tc_alpha_rapid":-0.3317,"tc_beta_bullet":-0.4046,"tc_beta_rapid":2.4633},"implied_even_wdl":{"low_-2":{"win":0.5506,"draw":0.0556,"loss":0.3938},"avg_0":{"win":0.5063,"draw":0.1293,"loss":0.3644},"elite_+2":{"win":0.422,"draw":0.2724,"loss":0.3056}},"player_u":{}},"strength_bt_hier_tc":{"elo_mu":3180.9,"elo_sd":196.8,"ll":0.6892,"acc":0.723,"brier":0.3899,"params":{"gamma":1.0587,"alpha0":0.7029,"alpha1":-0.0468,"beta0":-1.205,"beta1":0.5142,"tc_alpha_bullet":-0.1237,"tc_alpha_rapid":-0.4076,"tc_beta_bullet":-0.4176,"tc_beta_rapid":2.5138},"implied_even_wdl":{"low_-2":{"win":0.5684,"draw":0.0499,"loss":0.3817},"avg_0":{"win":0.5115,"draw":0.1286,"loss":0.3599},"elite_+2":{"win":0.407,"draw":0.2929,"loss":0.3001}},"player_u":{"hikaru":0.0698,"denlaz":0.236,"firouzja2003":0.1223,"hansontwitch":-0.0448,"gurelediz":-0.059,"gmbrewchess":-0.0053,"vi_pranav":-0.0691,"polish_fighter3000":0.1069,"konavets":-0.0704,"grischuk":0.2001,"lyonbeast":0.001,"javokhir_sindarov05":0.0179,"magnuscarlsen":-0.0492,"chesswarrior7197":-0.0003,"rpragchess":0.0133,"philippians46":0.0797,"faustinooro":-0.0344,"mishanick":-0.0954,"sina-movahed":-0.1265}}},"paired_z_vs_flat":{"strength_bt":{"mean_diff":-0.0002,"z":-4.434,"p_value":0.0},"strength_bt_tc":{"mean_diff":-0.0078,"z":-5.817,"p_value":0.0},"strength_bt_hier_tc":{"mean_diff":-0.0087,"z":-5.543,"p_value":0.0}},"by_time_class":{"bullet":{"n_test":888,"flat_ll":0.6716,"strength_tc_ll":0.6611,"hier_tc_ll":0.6603},"blitz":{"n_test":1610,"flat_ll":0.7124,"strength_tc_ll":0.7061,"hier_tc_ll":0.7052}}},"maia":{"model_path":".local\\bin\\maia3-5m.fp32.onnx","n_examples":4228,"n_train":3171,"n_test":1057,"infer_seconds":15.89,"maia3_all_legal":{"top1_acc":0.5707,"ll":1.307,"ppl":3.695,"mean_surprise":1.307},"metrics":{"beta_only":{"ll":1.1074,"ppl":3.026,"acc":0.5894,"kendall_tau":1.0,"params":{"beta_sf":1.8221}},"maia3_only":{"ll":0.8744,"ppl":2.397,"acc":0.6301,"kendall_tau":0.3918,"params":{"w_maia":0.8263}},"beta_plus_maia3":{"ll":0.8474,"ppl":2.333,"acc":0.6774,"kendall_tau":0.5423,"params":{"beta_sf":1.061,"w_maia":0.7061}},"beta_plus_traits":{"ll":1.0488,"ppl":2.854,"acc":0.5885,"kendall_tau":0.9813,"params":{"beta_sf":0.4688}},"beta_plus_traits_asym":{"ll":1.0519,"ppl":2.863,"acc":0.5875,"kendall_tau":0.9783,"params":{"beta_sf":0.3961}},"beta_plus_maia3_traits":{"ll":0.8132,"ppl":2.255,"acc":0.6783,"kendall_tau":0.6107,"params":{"beta_sf":0.1231,"w_maia":0.6852}},"beta_plus_maia3_traits_asym":{"ll":0.8079,"ppl":2.243,"acc":0.6755,"kendall_tau":0.6125,"params":{"beta_sf":0.0001,"w_maia":0.6848}}},"paired_z_vs_beta_only":{"maia3_only":{"mean_diff":-0.233,"z":-5.166,"p_value":0.0},"beta_plus_maia3":{"mean_diff":-0.26,"z":-12.41,"p_value":0.0},"beta_plus_traits":{"mean_diff":-0.0585,"z":-4.304,"p_value":0.0},"beta_plus_traits_asym":{"mean_diff":-0.0555,"z":-4.105,"p_value":0.0},"beta_plus_maia3_traits":{"mean_diff":-0.2942,"z":-9.421,"p_value":0.0},"beta_plus_maia3_traits_asym":{"mean_diff":-0.2994,"z":-8.56,"p_value":0.0}},"paired_z_vs_step4_best":{"beta_only":{"mean_diff":0.0555,"z":4.105,"p_value":0.0},"maia3_only":{"mean_diff":-0.1775,"z":-4.109,"p_value":0.0},"beta_plus_maia3":{"mean_diff":-0.2045,"z":-10.529,"p_value":0.0},"beta_plus_traits":{"mean_diff":-0.0031,"z":-2.074,"p_value":0.0381},"beta_plus_maia3_traits":{"mean_diff":-0.2387,"z":-8.755,"p_value":0.0},"beta_plus_maia3_traits_asym":{"mean_diff":-0.244,"z":-7.72,"p_value":0.0}}},"pop":{"pca_points":[{"u":"chesswarrior7197","x":-0.298,"y":-1.59,"moves":207,"acpl":25.5,"best":0.4638,"blnd":0.0531,"bt_u":-0.0003},{"u":"denlaz","x":-0.891,"y":-0.121,"moves":307,"acpl":15.0,"best":0.557,"blnd":0.0065,"bt_u":0.236},{"u":"faustinooro","x":-0.356,"y":1.307,"moves":233,"acpl":25.5,"best":0.4292,"blnd":0.0429,"bt_u":-0.0344},{"u":"firouzja2003","x":-0.659,"y":0.738,"moves":245,"acpl":22.3,"best":0.4735,"blnd":0.0327,"bt_u":0.1223},{"u":"gmbrewchess","x":-0.832,"y":-0.009,"moves":74,"acpl":40.8,"best":0.4054,"blnd":0.0811,"bt_u":-0.0053},{"u":"grischuk","x":0.741,"y":-0.354,"moves":137,"acpl":15.0,"best":0.5985,"blnd":0.0219,"bt_u":0.2001},{"u":"gurelediz","x":2.456,"y":0.811,"moves":324,"acpl":30.5,"best":0.463,"blnd":0.0463,"bt_u":-0.059},{"u":"hansontwitch","x":-1.162,"y":-0.6,"moves":157,"acpl":19.0,"best":0.5414,"blnd":0.0191,"bt_u":-0.0448},{"u":"hikaru","x":2.041,"y":2.642,"moves":661,"acpl":19.5,"best":0.4917,"blnd":0.0257,"bt_u":0.0698},{"u":"javokhir_sindarov05","x":-0.684,"y":0.375,"moves":144,"acpl":39.2,"best":0.4653,"blnd":0.0625,"bt_u":0.0179},{"u":"konavets","x":-1.467,"y":-0.449,"moves":74,"acpl":34.2,"best":0.4324,"blnd":0.027,"bt_u":-0.0704},{"u":"lyonbeast","x":-1.253,"y":0.19,"moves":137,"acpl":22.1,"best":0.5547,"blnd":0.0438,"bt_u":0.001},{"u":"magnuscarlsen","x":2.969,"y":-3.585,"moves":1062,"acpl":22.0,"best":0.532,"blnd":0.0358,"bt_u":-0.0492},{"u":"mishanick","x":0.835,"y":-0.238,"moves":316,"acpl":19.4,"best":0.462,"blnd":0.0316,"bt_u":-0.0954},{"u":"philippians46","x":-2.068,"y":-0.68,"moves":165,"acpl":55.3,"best":0.4788,"blnd":0.0909,"bt_u":0.0797},{"u":"polish_fighter3000","x":1.222,"y":1.424,"moves":136,"acpl":20.9,"best":0.5221,"blnd":0.0147,"bt_u":0.1069},{"u":"rpragchess","x":-0.088,"y":1.336,"moves":84,"acpl":18.2,"best":0.6429,"blnd":0.0238,"bt_u":0.0133},{"u":"sina-movahed","x":0.463,"y":-0.673,"moves":310,"acpl":39.9,"best":0.4548,"blnd":0.071,"bt_u":-0.1265},{"u":"vi_pranav","x":-0.97,"y":-0.523,"moves":271,"acpl":25.4,"best":0.5166,"blnd":0.0406,"bt_u":-0.0691}],"pca_loadings":{"pc1_var":0.306,"pc2_var":0.274,"pc1":{"risk_appetite":-0.497,"sharpness_pref":0.596,"endgame_grind":-0.365,"novelty_drive":0.249,"tilt_sensitivity":0.41,"time_trouble_calm":0.187},"pc2":{"risk_appetite":-0.164,"sharpness_pref":-0.303,"endgame_grind":-0.426,"novelty_drive":0.496,"tilt_sensitivity":-0.588,"time_trouble_calm":0.33}},"rank_dist":[["#1",2526],["#2",904],["#3",512],["#4",296],["Top-5+",806]],"cpl_dist":[["0 (best)",2628],["1-15",983],["16-40",633],["41-100",465],["101-200",218],["200+",117]],"node_curve":[{"label":"<20k","n":36,"mean_s":1.37,"med_s":0.8},{"label":"20-50k","n":285,"mean_s":2.96,"med_s":1.1},{"label":"50-100k","n":706,"mean_s":3.48,"med_s":1.3},{"label":"100-200k","n":2126,"mean_s":4.57,"med_s":1.7},{"label":"200-400k","n":1244,"mean_s":5.78,"med_s":2.1},{"label":"400k+","n":102,"mean_s":10.41,"med_s":3.75}],"phase_time":[{"phase":"opening","n":1026,"mean_s":2.32,"med_s":1.0},{"phase":"middlegame","n":3009,"mean_s":5.96,"med_s":2.3},{"phase":"endgame","n":1009,"mean_s":3.93,"med_s":1.5}]}}</script>
+<script>
+const DATA = JSON.parse(document.getElementById("payload").textContent);
+const M = DATA.match, SF = DATA.sf, BT = DATA.bt, MAIA = DATA.maia, POP = DATA.pop;
+
+// --- Tab switching ---
+document.querySelectorAll("nav.tabs button").forEach(btn => {
+  btn.addEventListener("click", () => {
+    document.querySelectorAll("nav.tabs button").forEach(b => b.classList.remove("active"));
+    document.querySelectorAll(".tab-pane").forEach(p => p.classList.remove("active"));
+    btn.classList.add("active");
+    document.getElementById("tab-" + btn.dataset.tab).classList.add("active");
+  });
+});
+
+function softmax(arr) {
+  const mx = Math.max(...arr);
+  const ex = arr.map(v => Math.exp(v - mx));
+  const s = ex.reduce((a, b) => a + b, 0);
+  return ex.map(v => v / s);
+}
+function matVec(W, x) {
+  const c = W[0].length, out = new Array(c).fill(0);
+  const lim = Math.min(W.length, x.length);
+  for (let i = 0; i < lim; i++) {
+    const xi = x[i]; if (!xi) continue;
+    for (let j = 0; j < c; j++) out[j] += xi * W[i][j];
+  }
+  return out;
+}
+function fmtPct(v, d = 1) { return (v * 100).toFixed(d) + "%"; }
+
+// --- TAB 1: OVERVIEW ---
+const kpis = [
+  ["Moves Audited (SF19)", SF.n_audited.toLocaleString(), "150 balanced Top-19 H2H games, plies 6..80"],
+  ["Maia-3 Zero-Shot (All-Legal)", fmtPct(MAIA.maia3_all_legal.top1_acc), `LL ${MAIA.maia3_all_legal.ll.toFixed(3)} · ppl ${MAIA.maia3_all_legal.ppl.toFixed(2)} (15.9s CPU)`],
+  ["Best MultiPV LL", MAIA.metrics.beta_plus_maia3_traits_asym.ll.toFixed(4), `ppl ${MAIA.metrics.beta_plus_maia3_traits_asym.ppl.toFixed(3)} (vs 1.1074 SF-only)`],
+  ["MultiPV Top-1 Acc", fmtPct(MAIA.metrics.beta_plus_maia3_traits.acc), "Up +8.9 pp from 58.9% SF-only"],
+  ["Elite Draw Rate (BT v2)", fmtPct(BT.models.strength_bt_hier_tc.implied_even_wdl["elite_+2"].draw), "5.0% low → 12.9% avg → 29.3% elite"],
+];
+document.getElementById("kpi-row").innerHTML = kpis.map(([l, v, n]) =>
+  `<div class="kpi"><div class="label">${l}</div><div class="val">${v}</div><div class="note">${n}</div></div>`
+).join("");
+
+const ladderRows = [
+  ["uniform (4-way)", SF.metrics.uniform.ll, SF.metrics.uniform.ppl, SF.metrics.uniform.acc, null, null, "equal 1/K baseline"],
+  ["beta_only (SF cp_loss)", MAIA.metrics.beta_only.ll, MAIA.metrics.beta_only.ppl, MAIA.metrics.beta_only.acc, MAIA.metrics.beta_only.kendall_tau, MAIA.paired_z_vs_step4_best.beta_only, `β=${MAIA.metrics.beta_only.params.beta_sf}`],
+  ["beta_plus_traits (Step 4)", MAIA.metrics.beta_plus_traits.ll, MAIA.metrics.beta_plus_traits.ppl, MAIA.metrics.beta_plus_traits.acc, MAIA.metrics.beta_plus_traits.kendall_tau, MAIA.paired_z_vs_step4_best.beta_plus_traits, `β=${MAIA.metrics.beta_plus_traits.params.beta_sf} + 6 traits`],
+  ["beta_plus_traits_asym (Step 4)", MAIA.metrics.beta_plus_traits_asym.ll, MAIA.metrics.beta_plus_traits_asym.ppl, MAIA.metrics.beta_plus_traits_asym.acc, MAIA.metrics.beta_plus_traits_asym.kendall_tau, null, "Step 4 baseline"],
+  ["maia3_only (human prior)", MAIA.metrics.maia3_only.ll, MAIA.metrics.maia3_only.ppl, MAIA.metrics.maia3_only.acc, MAIA.metrics.maia3_only.kendall_tau, MAIA.paired_z_vs_step4_best.maia3_only, `w_m=${MAIA.metrics.maia3_only.params.w_maia}`],
+  ["beta_plus_maia3", MAIA.metrics.beta_plus_maia3.ll, MAIA.metrics.beta_plus_maia3.ppl, MAIA.metrics.beta_plus_maia3.acc, MAIA.metrics.beta_plus_maia3.kendall_tau, MAIA.paired_z_vs_step4_best.beta_plus_maia3, `β=${MAIA.metrics.beta_plus_maia3.params.beta_sf}, w_m=${MAIA.metrics.beta_plus_maia3.params.w_maia}`],
+  ["beta_plus_maia3_traits", MAIA.metrics.beta_plus_maia3_traits.ll, MAIA.metrics.beta_plus_maia3_traits.ppl, MAIA.metrics.beta_plus_maia3_traits.acc, MAIA.metrics.beta_plus_maia3_traits.kendall_tau, MAIA.paired_z_vs_step4_best.beta_plus_maia3_traits, `β=${MAIA.metrics.beta_plus_maia3_traits.params.beta_sf}, w_m=${MAIA.metrics.beta_plus_maia3_traits.params.w_maia}`],
+  ["beta_plus_maia3_traits_asym", MAIA.metrics.beta_plus_maia3_traits_asym.ll, MAIA.metrics.beta_plus_maia3_traits_asym.ppl, MAIA.metrics.beta_plus_maia3_traits_asym.acc, MAIA.metrics.beta_plus_maia3_traits_asym.kendall_tau, MAIA.paired_z_vs_step4_best.beta_plus_maia3_traits_asym, `w_m=${MAIA.metrics.beta_plus_maia3_traits_asym.params.w_maia} + traits + asym`],
+];
+
+document.getElementById("ladder-bars").innerHTML = ladderRows.map(([name, ll, , acc], idx) => {
+  const pct = Math.max(10, Math.min(100, (ll / 1.45) * 100));
+  const col = idx >= 5 ? "#34d399" : idx === 4 ? "#a78bfa" : idx >= 2 ? "#38bdf8" : "#64748b";
+  return `<div class="tree-row"><div style="width:230px;color:${idx===7?'#fff':'var(--muted)'};font-weight:${idx===7?700:400}">${name}</div>
+    <div class="bar-wrap" style="flex:1"><div class="bar" style="width:${pct.toFixed(1)}%;background:${col}"></div></div>
+    <div class="mono" style="width:60px;text-align:right">${ll.toFixed(4)}</div>
+    <div class="mono" style="width:52px;text-align:right;color:var(--muted)">${fmtPct(acc)}</div></div>`;
+}).join("");
+
+document.querySelector("#ladder-table tbody").innerHTML = ladderRows.map(([name, ll, ppl, acc, tau, z, note], idx) => {
+  const zTxt = z ? `<span class="badge ${z.mean_diff < -0.01 ? 'b-good' : z.mean_diff > 0.01 ? 'b-bad' : 'b-info'}">${z.mean_diff >= 0 ? '+' : ''}${z.mean_diff.toFixed(4)} (z=${z.z.toFixed(2)})</span>` : `<span class="badge b-info">ref</span>`;
+  return `<tr class="${idx >= 6 ? 'highlight' : ''}"><td><strong>${name}</strong></td>
+    <td class="num mono">${ll.toFixed(4)}</td><td class="num mono">${ppl.toFixed(3)}</td>
+    <td class="num mono">${fmtPct(acc)}</td><td class="num mono">${tau == null ? '—' : tau.toFixed(3)}</td>
+    <td class="num">${zTxt}</td><td class="mono" style="color:var(--muted);font-size:11.5px">${note}</td></tr>`;
+}).join("");
+
+// --- TAB 2: LIVE MATCH SIMULATOR ---
+const players = M.players;
+const pIdx = Object.fromEntries(players.map((p, i) => [p.u, i]));
+const selW = document.getElementById("sel-w"), selB = document.getElementById("sel-b");
+players.forEach(p => {
+  selW.add(new Option(`#${p.rank} ${p.name} (${p.elo.blitz})`, p.u));
+  selB.add(new Option(`#${p.rank} ${p.name} (${p.elo.blitz})`, p.u));
+});
+selW.value = "magnuscarlsen"; selB.value = "hikaru";
+let wdlMode = "bt";
+
+function predictBT(wElo, bElo, wu, bu, tc) {
+  const bm = BT.models.strength_bt_hier_tc;
+  const pm = bm.params;
+  const zi = (wElo - bm.elo_mu) / bm.elo_sd, zj = (bElo - bm.elo_mu) / bm.elo_sd;
+  const ui = bm.player_u[wu] || 0, uj = bm.player_u[bu] || 0;
+  const thi = pm.gamma * zi + ui, thj = pm.gamma * zj + uj, thb = 0.5 * (thi + thj);
+  const a = pm.alpha0 + pm.alpha1 * thb + (tc === "bullet" ? pm.tc_alpha_bullet : tc === "rapid" ? pm.tc_alpha_rapid : 0);
+  const b = pm.beta0 + pm.beta1 * thb + (tc === "bullet" ? pm.tc_beta_bullet : tc === "rapid" ? pm.tc_beta_rapid : 0);
+  return softmax([thi + 0.25 * a, thb + b, thj - 0.25 * a]);
+}
+
+function renderMatch() {
+  const wu = selW.value, bu = selB.value, tc = document.getElementById("sel-tc").value;
+  const ws = +document.getElementById("rng-ws").value, bs = +document.getElementById("rng-bs").value;
+  document.getElementById("lbl-ws").textContent = ws > 0 ? "+" + ws : ws;
+  document.getElementById("lbl-bs").textContent = bs > 0 ? "+" + bs : bs;
+  const pw = players[pIdx[wu]], pb = players[pIdx[bu]];
+  const wElo = pw.elo[tc], bElo = pb.elo[tc], nP = players.length;
+
+  // White M1
+  const xw = new Array(1 + nP + 4).fill(0);
+  xw[0] = 1; xw[1 + pIdx[wu]] = 1;
+  xw[1 + nP] = tc === "bullet" ? 1 : 0; xw[2 + nP] = tc === "rapid" ? 1 : 0;
+  xw[3 + nP] = Math.max(-5, Math.min(5, ws)) / 3;
+  xw[4 + nP] = Math.max(-3, Math.min(3, (wElo - bElo) / 200));
+  const pM1 = softmax(matVec(M.W_m1, xw));
+
+  // Aggregate W/D/L
+  let totWDL = [0, 0, 0];
+  if (wdlMode === "bt") {
+    totWDL = predictBT(wElo, bElo, wu, bu, tc);
+  } else {
+    for (let m1 = 0; m1 < M.m1_moves.length; m1++) {
+      const xb = new Array(1 + nP + 7 + 4 + nP * 7).fill(0);
+      xb[0] = 1; xb[1 + pIdx[bu]] = 1; xb[1 + nP + m1] = 1;
+      const off = 1 + nP + 7;
+      xb[off] = tc === "bullet" ? 1 : 0; xb[off+1] = tc === "rapid" ? 1 : 0;
+      xb[off+2] = Math.max(-5, Math.min(5, bs)) / 3;
+      xb[off+3] = Math.max(-3, Math.min(3, (bElo - wElo) / 200));
+      xb[off + 4 + pIdx[bu] * 7 + m1] = 1;
+      const pR1 = softmax(matVec(M.W_r1, xb));
+      for (let r1 = 0; r1 < M.r1_moves.length; r1++) {
+        const xo = new Array(1 + nP + 4 + 7 + 7).fill(0);
+        xo[0] = 1; xo[1 + pIdx[wu]] = 1;
+        xo[1+nP] = tc === "bullet" ? 1 : 0; xo[2+nP] = tc === "rapid" ? 1 : 0;
+        xo[3+nP] = Math.max(-5, Math.min(5, ws)) / 3;
+        xo[4+nP] = Math.max(-3, Math.min(3, (wElo - bElo) / 200));
+        xo[5+nP+m1] = 1; xo[12+nP+r1] = 1;
+        const pw3 = softmax(matVec(M.W_wdl, xo));
+        const wt = pM1[m1] * pR1[r1];
+        totWDL[0] += wt * pw3[0]; totWDL[1] += wt * pw3[1]; totWDL[2] += wt * pw3[2];
+      }
+    }
+  }
+  document.getElementById("match-meta").textContent =
+    `${pw.name} (White ${wElo}) vs ${pb.name} (Black ${bElo}) · Elo Δ = ${wElo - bElo >= 0 ? '+' : ''}${wElo - bElo} · ${tc.toUpperCase()}`;
+  document.getElementById("match-wdl").innerHTML =
+    `<div class="wdl-w" style="width:${(totWDL[0]*100).toFixed(1)}%">${pw.name.split(' ')[0]} ${fmtPct(totWDL[0])}</div>
+     <div class="wdl-d" style="width:${(totWDL[1]*100).toFixed(1)}%">D ${fmtPct(totWDL[1])}</div>
+     <div class="wdl-l" style="width:${(totWDL[2]*100).toFixed(1)}%">${pb.name.split(' ')[0]} ${fmtPct(totWDL[2])}</div>`;
+  document.getElementById("match-wdl-note").textContent = wdlMode === "bt"
+    ? "Using Strength-Dependent Hierarchical W/D/L Bradley-Terry (arXiv:2505.24783) with bullet/blitz/rapid draw intercepts & player residuals u_i."
+    : "Using PR #2 Multinomial Logit W/D/L averaged over projected (M1, R1) opening branches (pre-game Elo, no move-20 clock leak).";
+
+  // Top 4 M1 branches + top 3 R1 replies + top empirical M2 follow-up
+  const topM1 = pM1.map((p, i) => [i, p]).sort((a, b) => b[1] - a[1]).slice(0, 4);
+  document.getElementById("match-tree").innerHTML = topM1.map(([mi, mp]) => {
+    const xb = new Array(1 + nP + 7 + 4 + nP * 7).fill(0);
+    xb[0] = 1; xb[1 + pIdx[bu]] = 1; xb[1 + nP + mi] = 1;
+    const off = 1 + nP + 7;
+    xb[off] = tc === "bullet" ? 1 : 0; xb[off+1] = tc === "rapid" ? 1 : 0;
+    xb[off+2] = Math.max(-5, Math.min(5, bs)) / 3;
+    xb[off+3] = Math.max(-3, Math.min(3, (bElo - wElo) / 200));
+    xb[off + 4 + pIdx[bu] * 7 + mi] = 1;
+    const pR1 = softmax(matVec(M.W_r1, xb));
+    const topR1 = pR1.map((p, i) => [i, p]).sort((a, b) => b[1] - a[1]).slice(0, 3);
+    const m1Name = M.m1_moves[mi];
+    return `<div class="tree-m1">
+      <div class="tree-row"><strong class="mono" style="width:65px">1. ${m1Name}</strong>
+        <div class="bar-wrap" style="flex:1"><div class="bar" style="width:${(mp*100).toFixed(1)}%;background:var(--accent)"></div></div>
+        <span class="mono" style="width:48px;text-align:right">${fmtPct(mp)}</span></div>
+      ${topR1.map(([ri, rp]) => {
+        const r1Name = M.r1_moves[ri];
+        const m2List = (M.m2_map[wu] || {})[m1Name + "|" + r1Name] || [];
+        const m2Txt = m2List.slice(0, 2).map(x => `${x[0]}`).join(", ");
+        return `<div class="tree-row tree-r1">
+          <span class="mono" style="width:68px;color:var(--muted)">1... ${r1Name}</span>
+          <div class="bar-wrap" style="flex:1;height:8px"><div class="bar" style="width:${(rp*100).toFixed(1)}%;background:var(--purple)"></div></div>
+          <span class="mono" style="width:48px;text-align:right;color:var(--muted)">${fmtPct(rp)}</span>
+          <span class="mono" style="width:110px;color:#64748b;font-size:11px">${m2Txt ? "2. " + m2Txt : ""}</span>
+        </div>`;
+      }).join("")}
+    </div>`;
+  }).join("");
+
+  // H2H + SF19 comparison
+  const [a, b] = [wu, bu].sort();
+  const h = M.h2h[a + "|" + b];
+  const sw = SF.player_stats[wu], sb = SF.player_stats[bu];
+  const btW = BT.models.strength_bt_hier_tc.player_u[wu], btB = BT.models.strength_bt_hier_tc.player_u[bu];
+  let html = "";
+  if (h) {
+    const aw = a === wu ? h.aw : h.bw, bw = a === wu ? h.bw : h.aw;
+    html += `<div style="margin-bottom:12px"><strong>Cached H2H (${h.n} games):</strong>
+      <div class="wdl-bar" style="height:22px;font-size:11px">
+        <div class="wdl-w" style="width:${(aw/h.n*100).toFixed(1)}%">${aw}W</div>
+        <div class="wdl-d" style="width:${(h.d/h.n*100).toFixed(1)}%">${h.d}D</div>
+        <div class="wdl-l" style="width:${(bw/h.n*100).toFixed(1)}%">${bw}L</div>
+      </div>
+      <div class="sub">Top openings: ${h.top.map(t => `${t[0]} (${t[1]})`).join(", ")}</div></div>`;
+  } else {
+    html += `<div class="sub" style="margin-bottom:12px">No cached direct H2H games between ${pw.name} and ${pb.name}.</div>`;
+  }
+  html += `<table><thead><tr><th>Metric (SF19 H2H Audit)</th><th class="num">${pw.name.split(" ")[0]}</th><th class="num">${pb.name.split(" ")[0]}</th></tr></thead><tbody>
+    <tr><td>Audited Moves</td><td class="num mono">${sw ? sw.moves : '—'}</td><td class="num mono">${sb ? sb.moves : '—'}</td></tr>
+    <tr><td>ACPL (cp loss)</td><td class="num mono">${sw ? sw.acpl.toFixed(1) : '—'}</td><td class="num mono">${sb ? sb.acpl.toFixed(1) : '—'}</td></tr>
+    <tr><td>Engine #1 Match</td><td class="num mono">${sw ? fmtPct(sw.engine_best_rate) : '—'}</td><td class="num mono">${sb ? fmtPct(sb.engine_best_rate) : '—'}</td></tr>
+    <tr><td>Blunder ≥150cp</td><td class="num mono">${sw ? fmtPct(sw.blunder_rate_150) : '—'}</td><td class="num mono">${sb ? fmtPct(sb.blunder_rate_150) : '—'}</td></tr>
+    <tr><td>BT Residual (u_i)</td><td class="num mono">${btW != null ? (btW>=0?'+':'')+btW.toFixed(3) : '—'}</td><td class="num mono">${btB != null ? (btB>=0?'+':'')+btB.toFixed(3) : '—'}</td></tr>
+  </tbody></table>`;
+  document.getElementById("match-h2h").innerHTML = html;
+}
+[selW, selB, document.getElementById("sel-tc"), document.getElementById("rng-ws"), document.getElementById("rng-bs")].forEach(el => el.addEventListener("input", renderMatch));
+document.querySelectorAll("#wdl-mode button").forEach(btn => btn.addEventListener("click", () => {
+  document.querySelectorAll("#wdl-mode button").forEach(b => b.classList.remove("active"));
+  btn.classList.add("active"); wdlMode = btn.dataset.mode; renderMatch();
+}));
+renderMatch();
+
+// --- TAB 3: 19-GM LEADERBOARD & TRAITS ---
+const gmRows = Object.entries(SF.player_stats).map(([u, st]) => ({
+  player: u,
+  moves: st.moves,
+  acpl: st.acpl,
+  best: st.engine_best_rate,
+  blnd: st.blunder_rate_150,
+  lowclk: st.acpl_low_clk_lt25s == null ? 9999 : st.acpl_low_clk_lt25s,
+  lowclkRaw: st.acpl_low_clk_lt25s,
+  u: BT.models.strength_bt_hier_tc.player_u[u] || 0,
+  st,
+}));
+let sortK = "acpl", sortDir = 1, selGM = "magnuscarlsen";
+function renderDiverging(container, entries, maxAbs) {
+  container.innerHTML = entries.map(([label, val, note]) => {
+    const pct = Math.min(50, Math.abs(val) / maxAbs * 50);
+    const left = val >= 0 ? 50 : 50 - pct;
+    const col = val >= 0 ? "#34d399" : "#f87171";
+    return `<div class="tree-row"><div style="width:170px;color:var(--muted)">${label}</div>
+      <div class="bar-div" style="flex:1"><div class="mid"></div><div class="fill" style="left:${left}%;width:${pct}%;background:${col}"></div></div>
+      <div class="mono" style="width:66px;text-align:right">${val >= 0 ? '+' : ''}${val.toFixed(3)}</div>
+      ${note ? `<div class="mono" style="width:68px;text-align:right;color:#64748b;font-size:11px">${note}</div>` : ''}</div>`;
+  }).join("");
+}
+function renderTraitPanel(u) {
+  selGM = u;
+  const tr = SF.fitted_traits[u] || {}, st = SF.player_stats[u];
+  const entries = Object.entries(tr);
+  const maxAbs = Math.max(0.5, ...entries.map(e => Math.abs(e[1])));
+  document.getElementById("trait-title").textContent = `${u} — Fitted Empirical Traits`;
+  document.getElementById("trait-sub").textContent = `${st.moves} audited moves · median cp loss ${st.median_cp_loss} · mean WDL loss ${st.mean_wdl_loss.toFixed(4)}`;
+  renderDiverging(document.getElementById("trait-bars"), entries.map(([k, v]) => [k, v, null]), maxAbs);
+  document.getElementById("trait-stats").innerHTML = `<table><tbody>
+    <tr><td>ACPL (&lt;25s clock, n=${st.n_low_clk})</td><td class="num mono">${st.acpl_low_clk_lt25s == null ? '—' : st.acpl_low_clk_lt25s.toFixed(1)}</td></tr>
+    <tr><td>ACPL (≥60s clock, n=${st.n_high_clk})</td><td class="num mono">${st.acpl_high_clk_ge60s == null ? '—' : st.acpl_high_clk_ge60s.toFixed(1)}</td></tr>
+    <tr><td>ACPL after loss streak</td><td class="num mono">${st.acpl_after_loss == null ? '—' : st.acpl_after_loss.toFixed(1)}</td></tr>
+    <tr><td>ACPL after win streak</td><td class="num mono">${st.acpl_after_win == null ? '—' : st.acpl_after_win.toFixed(1)}</td></tr>
+  </tbody></table>`;
+}
+function renderGMTable() {
+  gmRows.sort((a, b) => (a[sortK] < b[sortK] ? -1 : a[sortK] > b[sortK] ? 1 : 0) * sortDir);
+  document.querySelector("#gm-table tbody").innerHTML = gmRows.map(r =>
+    `<tr class="clickable ${r.player === selGM ? 'selected' : ''}" data-u="${r.player}">
+      <td><strong>${r.player}</strong></td>
+      <td class="num mono">${r.moves}</td><td class="num mono">${r.acpl.toFixed(1)}</td>
+      <td class="num mono">${fmtPct(r.best)}</td><td class="num mono">${fmtPct(r.blnd)}</td>
+      <td class="num mono">${r.lowclkRaw == null ? '—' : r.lowclkRaw.toFixed(1)}</td>
+      <td class="num mono" style="color:${r.u >= 0 ? 'var(--good)' : 'var(--bad)'}">${r.u >= 0 ? '+' : ''}${r.u.toFixed(3)}</td>
+    </tr>`
+  ).join("");
+  document.querySelectorAll("#gm-table tr.clickable").forEach(tr => tr.addEventListener("click", () => {
+    renderTraitPanel(tr.dataset.u); renderGMTable();
+  }));
+}
+document.querySelectorAll("#gm-table th.sortable").forEach(th => th.addEventListener("click", () => {
+  const k = th.dataset.k; sortDir = sortK === k ? -sortDir : (k === "acpl" || k === "blnd" || k === "player" ? 1 : -1);
+  sortK = k; renderGMTable();
+}));
+renderGMTable(); renderTraitPanel(selGM);
+
+// --- TAB: POPULATION VISUALS ---
+function jumpToPlayer(u) {
+  renderTraitPanel(u); renderGMTable();
+  document.querySelectorAll("nav.tabs button").forEach(b => b.classList.toggle("active", b.dataset.tab === "players"));
+  document.querySelectorAll(".tab-pane").forEach(p => p.classList.toggle("active", p.id === "tab-players"));
+}
+function shortName(u) {
+  return u.replace("magnuscarlsen","Magnus").replace("javokhir_sindarov05","Sindarov").replace("polish_fighter3000","PolishF")
+    .replace("chesswarrior7197","ChessWar").replace("philippians46","Phil46").replace("firouzja2003","Firouzja")
+    .replace("hansontwitch","Hanson").replace("sina-movahed","Movahed").replace("gmbrewchess","Brew")
+    .replace("faustinooro","Faustino").replace("vi_pranav","Pranav").replace("rpragchess","Pragg");
+}
+(function renderPopulation() {
+  const ld = POP.pca_loadings;
+  const topPC = obj => Object.entries(obj).sort((a,b)=>Math.abs(b[1])-Math.abs(a[1])).slice(0,2).map(([k,v])=>`${k.replace('_pref','').replace('_drive','').replace('_sensitivity','')} (${v>=0?'+':''}${v.toFixed(2)})`).join(", ");
+  document.getElementById("pca-sub").textContent =
+    `PC1 ${fmtPct(ld.pc1_var)} [${topPC(ld.pc1)}] · PC2 ${fmtPct(ld.pc2_var)} [${topPC(ld.pc2)}]`;
+
+  // 1. PCA Scatter
+  const pts = POP.pca_points;
+  const W=560, H=330, pL=44, pR=24, pT=20, pB=34;
+  const xs = pts.map(p=>p.x), ys = pts.map(p=>p.y);
+  const xMin=Math.min(...xs)-0.45, xMax=Math.max(...xs)+0.45, yMin=Math.min(...ys)-0.45, yMax=Math.max(...ys)+0.45;
+  const sx=v=>pL+(v-xMin)/(xMax-xMin)*(W-pL-pR), sy=v=>pT+(1-(v-yMin)/(yMax-yMin))*(H-pT-pB);
+  const z0x = sx(0), z0y = sy(0);
+  const dots = pts.map(p => {
+    const r = 5 + Math.sqrt(p.moves) * 0.25;
+    const col = p.bt_u >= 0.04 ? "#34d399" : p.bt_u <= -0.04 ? "#f87171" : "#38bdf8";
+    const cx=sx(p.x).toFixed(1), cy=sy(p.y).toFixed(1);
+    return `<g class="pop-dot" data-u="${p.u}" style="cursor:pointer">
+      <title>${p.u} | moves=${p.moves} | ACPL=${p.acpl} | #1=${fmtPct(p.best)} | BT u=${p.bt_u>=0?'+':''}${p.bt_u.toFixed(3)}</title>
+      <circle cx="${cx}" cy="${cy}" r="${r.toFixed(1)}" fill="${col}" fill-opacity="0.72" stroke="#0b1018" stroke-width="1.2"/>
+      <text x="${(+cx + r + 3).toFixed(1)}" y="${(+cy + 3.5).toFixed(1)}" fill="#cbd5e1" font-size="10">${shortName(p.u)}</text>
+    </g>`;
+  }).join("");
+  document.getElementById("pca-svg").innerHTML = `<svg viewBox="0 0 ${W} ${H}" style="width:100%;height:auto;display:block">
+    <line x1="${pL}" y1="${z0y}" x2="${W-pR}" y2="${z0y}" stroke="#273449" stroke-dasharray="3,3"/>
+    <line x1="${z0x}" y1="${pT}" x2="${z0x}" y2="${H-pB}" stroke="#273449" stroke-dasharray="3,3"/>
+    <text x="${W/2}" y="${H-8}" fill="#93a4bc" font-size="11" text-anchor="middle">PC1 (${fmtPct(ld.pc1_var)} variance)</text>
+    <text x="14" y="${H/2}" fill="#93a4bc" font-size="11" text-anchor="middle" transform="rotate(-90 14 ${H/2})">PC2 (${fmtPct(ld.pc2_var)})</text>
+    ${dots}</svg>`;
+
+  // 2. ACPL vs Engine #1 Match %
+  const aMin=10, aMax=60, bMin=0.37, bMax=0.68;
+  const ax=v=>pL+(v-aMin)/(aMax-aMin)*(W-pL-pR), ay=v=>pT+(1-(v-bMin)/(bMax-bMin))*(H-pT-pB);
+  const aGrid = [0.4,0.5,0.6].map(g=>`<line x1="${pL}" y1="${ay(g)}" x2="${W-pR}" y2="${ay(g)}" stroke="#1e293b" stroke-dasharray="3,3"/>
+    <text x="${pL-6}" y="${ay(g)+3.5}" fill="#93a4bc" font-size="10" text-anchor="end">${Math.round(g*100)}%</text>`).join("")
+    + [15,25,35,45,55].map(g=>`<line x1="${ax(g)}" y1="${pT}" x2="${ax(g)}" y2="${H-pB}" stroke="#1e293b" stroke-dasharray="3,3"/>
+    <text x="${ax(g)}" y="${H-16}" fill="#93a4bc" font-size="10" text-anchor="middle">${g}</text>`).join("");
+  const aDots = pts.map(p => {
+    const r = 5 + Math.sqrt(p.moves) * 0.25;
+    const col = p.blnd <= 0.025 ? "#34d399" : p.blnd <= 0.05 ? "#38bdf8" : "#f87171";
+    const cx=ax(p.acpl).toFixed(1), cy=ay(p.best).toFixed(1);
+    return `<g class="pop-dot" data-u="${p.u}" style="cursor:pointer">
+      <title>${p.u} | ACPL=${p.acpl} | #1=${fmtPct(p.best)} | blnd=${fmtPct(p.blnd)} | n=${p.moves}</title>
+      <circle cx="${cx}" cy="${cy}" r="${r.toFixed(1)}" fill="${col}" fill-opacity="0.72" stroke="#0b1018" stroke-width="1.2"/>
+      <text x="${(+cx + r + 3).toFixed(1)}" y="${(+cy + 3.5).toFixed(1)}" fill="#cbd5e1" font-size="10">${shortName(p.u)}</text>
+    </g>`;
+  }).join("");
+  document.getElementById("acpl-svg").innerHTML = `<svg viewBox="0 0 ${W} ${H}" style="width:100%;height:auto;display:block">
+    ${aGrid}
+    <text x="${W/2}" y="${H-3}" fill="#93a4bc" font-size="11" text-anchor="middle">ACPL (centipawn loss, lower is better)</text>
+    <text x="14" y="${H/2}" fill="#93a4bc" font-size="11" text-anchor="middle" transform="rotate(-90 14 ${H/2})">Engine #1 Match %</text>
+    ${aDots}</svg>`;
+
+  document.querySelectorAll(".pop-dot").forEach(el => el.addEventListener("click", () => jumpToPlayer(el.dataset.u)));
+
+  // 3. Dumbbell plot: Clk < 25s vs >= 60s
+  const clkRows = Object.entries(SF.player_stats)
+    .filter(([,s]) => s.acpl_low_clk_lt25s != null && s.acpl_high_clk_ge60s != null && s.n_low_clk >= 1)
+    .map(([u,s]) => ({u, lo: s.acpl_low_clk_lt25s, hi: s.acpl_high_clk_ge60s, nlo: s.n_low_clk, diff: s.acpl_low_clk_lt25s - s.acpl_high_clk_ge60s}))
+    .sort((a,b) => b.diff - a.diff);
+  const DW=560, DH=Math.max(200, clkRows.length*26+46), dL=118, dR=36, dT=22, dMax=135;
+  const dx=v=>dL + Math.min(dMax, Math.max(0, v))/dMax * (DW-dL-dR);
+  const dGrid = [0,25,50,75,100,125].map(g=>`<line x1="${dx(g)}" y1="${dT}" x2="${dx(g)}" y2="${DH-24}" stroke="#1e293b" stroke-dasharray="2,3"/>
+    <text x="${dx(g)}" y="${DH-8}" fill="#93a4bc" font-size="10" text-anchor="middle">${g}</text>`).join("");
+  const dLines = clkRows.map((r,i) => {
+    const y = dT + 14 + i*26;
+    const lc = r.diff > 15 ? "#f87171" : r.diff < 0 ? "#34d399" : "#fbbf24";
+    return `<g><title>${r.u}: ≥60s ACPL=${r.hi} vs <25s ACPL=${r.lo} (n=${r.nlo})</title>
+      <text x="${dL-8}" y="${y+3.5}" fill="#cbd5e1" font-size="10.5" text-anchor="end">${shortName(r.u)} (${r.nlo})</text>
+      <line x1="${dx(r.hi)}" y1="${y}" x2="${dx(r.lo)}" y2="${y}" stroke="${lc}" stroke-width="2.5"/>
+      <circle cx="${dx(r.hi)}" cy="${y}" r="4.5" fill="#38bdf8"/>
+      <circle cx="${dx(r.lo)}" cy="${y}" r="4.5" fill="${lc}"/>
+    </g>`;
+  }).join("");
+  document.getElementById("dumbbell-svg").innerHTML = `<svg viewBox="0 0 ${DW} ${DH}" style="width:100%;height:auto;display:block">
+    <text x="${dL}" y="12" fill="#38bdf8" font-size="10.5">● ≥60s ACPL</text>
+    <text x="${dL+88}" y="12" fill="#f87171" font-size="10.5">● &lt;25s ACPL (worse)</text>
+    <text x="${dL+215}" y="12" fill="#34d399" font-size="10.5">● &lt;25s (calmer)</text>
+    ${dGrid}${dLines}</svg>`;
+
+  // 4. Stockfish search_nodes vs thinking time curve
+  const nc = POP.node_curve;
+  const NW=520, NH=170, nL=38, nR=14, nT=16, nB=28;
+  const maxS = Math.max(4, ...nc.map(b=>b.mean_s))*1.15;
+  const bw = (NW-nL-nR)/nc.length;
+  const ny = v => nT + (1 - v/maxS)*(NH-nT-nB);
+  const nBars = nc.map((b,i) => {
+    const x = nL + i*bw + 6, w = bw - 12, y = ny(b.mean_s), h = (NH-nB) - y;
+    return `<g><title>${b.label} nodes (n=${b.n}): mean ${b.mean_s}s, median ${b.med_s}s</title>
+      <rect x="${x}" y="${y}" width="${w}" height="${h}" rx="4" fill="#38bdf8" fill-opacity="0.82"/>
+      <text x="${x+w/2}" y="${y-4}" fill="#e2e8f0" font-size="10" text-anchor="middle">${b.mean_s.toFixed(1)}s</text>
+      <text x="${x+w/2}" y="${NH-10}" fill="#93a4bc" font-size="9.5" text-anchor="middle">${b.label}</text></g>`;
+  }).join("");
+  document.getElementById("nodes-svg").innerHTML = `<svg viewBox="0 0 ${NW} ${NH}" style="width:100%;height:auto;display:block">
+    <line x1="${nL}" y1="${NH-nB}" x2="${NW-nR}" y2="${NH-nB}" stroke="#273449"/>
+    ${nBars}</svg>`;
+
+  // 5. Rank & cp_loss buckets
+  const totR = POP.rank_dist.reduce((s,[,v])=>s+v,0);
+  const rCols = ["#34d399","#38bdf8","#a78bfa","#fbbf24","#f87171"];
+  const rankBar = `<div class="sub" style="margin-bottom:3px">Engine MultiPV Rank (5,044 moves)</div>
+    <div class="wdl-bar" style="height:24px;font-size:10.5px">${POP.rank_dist.map(([k,v],i)=>
+      `<div style="width:${(v/totR*100).toFixed(1)}%;background:${rCols[i]};color:#0b1018;display:flex;align-items:center;justify-content:center" title="${k}: ${v} moves">${v/totR>=0.08?k+' '+Math.round(v/totR*100)+'%':''}</div>`).join("")}</div>`;
+  const maxC = Math.max(...POP.cpl_dist.map(([,v])=>v));
+  const cBars = `<div class="sub" style="margin:8px 0 4px">Centipawn-Loss Buckets (5,044 moves)</div>` +
+    POP.cpl_dist.map(([k,v],i)=>`<div class="tree-row" style="margin:2px 0">
+      <div style="width:68px;color:var(--muted);font-size:11.5px">${k}</div>
+      <div class="bar-wrap" style="flex:1;height:10px"><div class="bar" style="width:${(v/maxC*100).toFixed(1)}%;background:${i<=1?'#34d399':i<=2?'#38bdf8':i<=3?'#fbbf24':'#f87171'}"></div></div>
+      <div class="mono" style="width:86px;text-align:right;font-size:11px">${v.toLocaleString()} (${(v/totR*100).toFixed(1)}%)</div></div>`).join("");
+  document.getElementById("dist-bars").innerHTML = rankBar + cBars;
+})();
+
+// --- TAB 4: CLOCK COMPLEXITY & ASYMMETRIC RISK ---
+const creg = SF.complexity_regression;
+document.getElementById("ols-sub").textContent = `n = ${creg.n.toLocaleString()} fresh Stockfish 19 positions (excluding stale zero-node cache rows) · R² = ${creg.r2.toFixed(4)}`;
+document.querySelector("#ols-table tbody").innerHTML = Object.entries(creg.coefs).map(([k, c]) => {
+  const sig = Math.abs(c.t) >= 2.0 ? (c.coef > 0 ? '<span class="badge b-good">+ thinks longer</span>' : '<span class="badge b-info">− thinks faster</span>') : '<span class="badge b-warn">n.s.</span>';
+  return `<tr><td class="mono">${k}</td><td class="num mono">${c.coef >= 0 ? '+' : ''}${c.coef.toFixed(4)}</td>
+    <td class="num mono">${c.se.toFixed(4)}</td><td class="num mono"><strong>${c.t >= 0 ? '+' : ''}${c.t.toFixed(2)}</strong></td><td>${sig}</td></tr>`;
+}).join("");
+const aEntries = Object.entries(SF.asym_coefs_only);
+renderDiverging(document.getElementById("asym-bars"), aEntries.map(([k, v]) => [k, v, null]), Math.max(1.0, ...aEntries.map(e => Math.abs(e[1]))));
+
+// --- TAB 5: STRENGTH-BT DRAW SCALING ---
+let btTC = "blitz";
+function renderBT() {
+  const elo = +document.getElementById("rng-bt-elo").value;
+  document.getElementById("lbl-bt-elo").textContent = elo;
+  const pts = [];
+  for (let e = 2500; e <= 3550; e += 50) pts.push([e, predictBT(e, e, "", "", btTC)]);
+  const W = 760, H = 250, padL = 48, padR = 20, padT = 18, padB = 34;
+  const sx = e => padL + (e - 2500) / (3550 - 2500) * (W - padL - padR);
+  const sy = p => padT + (1 - p / 0.70) * (H - padT - padB);
+  const path = idx => pts.map(([e, pr], i) => `${i === 0 ? 'M' : 'L'}${sx(e).toFixed(1)},${sy(pr[idx]).toFixed(1)}`).join(" ");
+  const cur = predictBT(elo, elo, "", "", btTC);
+  const grid = [0, 0.2, 0.4, 0.6].map(g =>
+    `<line x1="${padL}" y1="${sy(g)}" x2="${W-padR}" y2="${sy(g)}" stroke="#223047" stroke-dasharray="3,3"/>
+     <text x="${padL-8}" y="${sy(g)+4}" fill="#93a4bc" font-size="11" text-anchor="end">${Math.round(g*100)}%</text>`
+  ).join("");
+  const xticks = [2600, 2800, 3000, 3200, 3400].map(e =>
+    `<text x="${sx(e)}" y="${H-10}" fill="#93a4bc" font-size="11" text-anchor="middle">${e}</text>`
+  ).join("");
+  document.getElementById("bt-svg-wrap").innerHTML = `<svg viewBox="0 0 ${W} ${H}" style="width:100%;max-width:860px;height:auto;display:block">
+    ${grid}${xticks}
+    <path d="${path(0)}" fill="none" stroke="#e2e8f0" stroke-width="2.5"/>
+    <path d="${path(1)}" fill="none" stroke="#34d399" stroke-width="3"/>
+    <path d="${path(2)}" fill="none" stroke="#f87171" stroke-width="2.5"/>
+    <line x1="${sx(elo)}" y1="${padT}" x2="${sx(elo)}" y2="${H-padB}" stroke="#38bdf8" stroke-dasharray="4,3"/>
+    <circle cx="${sx(elo)}" cy="${sy(cur[0])}" r="4.5" fill="#e2e8f0"/>
+    <circle cx="${sx(elo)}" cy="${sy(cur[1])}" r="5.5" fill="#34d399"/>
+    <circle cx="${sx(elo)}" cy="${sy(cur[2])}" r="4.5" fill="#f87171"/>
+    <text x="${padL+10}" y="${padT+14}" fill="#e2e8f0" font-size="12">● White Win</text>
+    <text x="${padL+100}" y="${padT+14}" fill="#34d399" font-size="12">● Draw (β1 = +0.514)</text>
+    <text x="${padL+255}" y="${padT+14}" fill="#f87171" font-size="12">● Black Win</text>
+  </svg>`;
+  document.getElementById("bt-curve-note").textContent =
+    `At ${elo} vs ${elo} (${btTC}): White Win ${fmtPct(cur[0])} · Draw ${fmtPct(cur[1])} · Black Win ${fmtPct(cur[2])}`;
+}
+document.getElementById("rng-bt-elo").addEventListener("input", renderBT);
+document.querySelectorAll("#bt-tc button").forEach(btn => btn.addEventListener("click", () => {
+  document.querySelectorAll("#bt-tc button").forEach(b => b.classList.remove("active"));
+  btn.classList.add("active"); btTC = btn.dataset.tc; renderBT();
+}));
+renderBT();
+
+document.querySelector("#bt-table tbody").innerHTML = Object.entries(BT.models).map(([name, m]) => {
+  const pm = m.params, z = BT.paired_z_vs_flat[name];
+  return `<tr class="${name === 'strength_bt_hier_tc' ? 'highlight' : ''}">
+    <td><strong>${name}</strong></td>
+    <td class="num mono">${m.ll.toFixed(4)}</td><td class="num mono">${m.brier.toFixed(4)}</td>
+    <td class="num mono">${fmtPct(m.acc)}</td>
+    <td class="num mono">${pm.alpha0.toFixed(3)} / ${pm.alpha1.toFixed(3)}</td>
+    <td class="num mono">${pm.beta0.toFixed(3)} / ${pm.beta1.toFixed(3)}</td>
+    <td class="num mono">${z ? z.z.toFixed(2) : '—'}</td></tr>`;
+}).join("");
+const uSorted = Object.entries(BT.models.strength_bt_hier_tc.player_u).sort((a, b) => b[1] - a[1]);
+renderDiverging(document.getElementById("bt-u-bars"), uSorted.map(([k, v]) => [k, v, null]), 0.28);
+</script>
+</body>
+</html>
