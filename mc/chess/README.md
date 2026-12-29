@@ -19,7 +19,7 @@ Plugs into [mc/core.py](../core.py)'s Bayesian `ParticleFilter` and connects to 
 - `stockfish.py` — `StockfishAdapter`, SQLite `StockfishCache`, `UCI_ShowWDL`, `search_nodes` complexity, `top1_top2_gap_cp`, shallow-vs-deep `depth_diff_cp` / `voc_delta_cp`, auto move-trait extractor, optional `LichessCloudEvaluator`.
 - `analyze_sf.py` — resumable Stockfish game auditor (`--all-h2h`, `--shallow-depth`, pre-move `clocks[ply - 2]`, `time_spent_sec`, `rating_drift`, `inter_game_gap_sec`), clock-complexity OLS, asymmetric `clock_pressure`/`eval_deficit` fit, Kendall's τ, perplexity, and paired z-tests.
 - `adapters.py` — pure-Python PGN parser (with `{[%clk ...]}` extraction), Chess.com/Lichess helpers, `create_stockfish_evaluator()`.
-- `fit.py` / `top20.py` / `export_match_sim.py` / `strength_bt.py` — pre-game-Elo archive loader, `player × White M1` reply repertoire models, strength-dependent hierarchical W/D/L Bradley-Terry (`arXiv:2505.24783`), and dashboard exporter.
+- `fit.py` / `top20.py` / `export_match_sim.py` / `strength_bt.py` / `maia3.py` — pre-game-Elo archive loader, `player × White M1` reply repertoire models, strength-dependent hierarchical W/D/L Bradley-Terry (`arXiv:2505.24783`), optional Maia-3 ONNX human policy prior, and dashboard exporter.
 - `matchup.py` / `scenarios.py` / `cli.py` / `test_chess.py`.
 
 ## Run it
@@ -34,6 +34,7 @@ python -m mc.chess.analyze_sf audit --h2h magnuscarlsen hikaru --min-ply 4 --max
 python -m mc.chess.analyze_sf audit --all-h2h --max-games 150 --min-ply 6 --max-ply 80 --stride 2 --depth 10 --shallow-depth 6 --out .local/chess/sf_h2h150.jsonl
 python -m mc.chess.analyze_sf fit --in .local/chess/sf_h2h150.jsonl --out .local/chess/sf_h2h150_fit.json
 python -m mc.chess.strength_bt --cache-dir .local/chess --out .local/chess/strength_bt_summary.json
+python -m mc.chess.maia3 --moves .local/chess/sf_h2h150.jsonl --out .local/chess/maia3_step6.json --batch-size 64
 ```
 
 ## Caveat

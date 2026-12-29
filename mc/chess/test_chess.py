@@ -432,6 +432,47 @@ class ChessModelTest(unittest.TestCase):
         p_out = predict_strength_bt(m_str, 3000, 3000, "p1", "p2", "blitz")
         self.assertAlmostEqual(sum(p_out.values()), 1.0, places=6)
 
+    def test_maia3_tokenization_vocab_and_mock_policy(self):
+        import chess
+        from mc.chess.maia3 import Maia3Prior, get_all_possible_moves, mirror_move_uci, tokenize_board_np
+
+        vocab = get_all_possible_moves()
+        self.assertEqual(len(vocab), 4352)
+        self.assertEqual(mirror_move_uci("e7e5"), "e2e4")
+        self.assertEqual(mirror_move_uci("a7a8q"), "a2a1q")
+
+        b_w = chess.Board()
+        t_w = tokenize_board_np(b_w)
+        self.assertEqual(t_w.shape, (64, 12))
+        self.assertEqual(float(t_w.sum()), 32.0)
+
+        # After 1. e4 (Black to move), mirroring must put Black's e7 pawn on e2 (index 12, Black pawn ch=6 -> White ch=0).
+        b_b = chess.Board()
+        b_b.push_san("e4")
+        t_b = tokenize_board_np(b_b)
+        self.assertEqual(float(t_b.sum()), 32.0)
+        # White's e4 pawn moved to mirrored e5 (channel 6 = Black pawn on mirrored board).
+        self.assertEqual(float(t_b[chess.E5, 6]), 1.0)
+
+        class FakeOrtSession:
+            def run(self, outputs, feeds):
+                bsz = feeds["tokens"].shape[0]
+                logits = np.zeros((bsz, 4352), dtype=np.float32)
+                # Boost e2e4 (mirrored e7e5 for Black) strongly.
+                idx_e2e4 = vocab.index("e2e4")
+                logits[:, idx_e2e4] = 6.0
+                return [logits, np.zeros((bsz, 3), dtype=np.float32)]
+
+        prior = Maia3Prior(session=FakeOrtSession())
+        lg, vl = prior.predict_batch([b_w.fen(), b_b.fen()], [2800, 2800], [2800, 2800])
+        self.assertEqual(lg.shape, (2, 4352))
+        self.assertEqual(vl.shape, (2, 3))
+        pol_w = prior.legal_policy(b_w.fen(), lg[0])
+        pol_b = prior.legal_policy(b_b.fen(), lg[1])
+        self.assertGreater(pol_w["e4"], 0.90)
+        self.assertGreater(pol_b["e5"], 0.90)
+        self.assertAlmostEqual(sum(pol_w.values()), 1.0, places=5)
+
 
 if __name__ == "__main__":
     unittest.main()

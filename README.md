@@ -59,6 +59,23 @@ All raw archives are downloaded once from public endpoints into gitignored `.loc
 | **White M1** (`7,461 / 2,498`) | `1.9459` | `1.4721` (`43.7%`) | `1.2082` (`50.5%`) | — | **`1.1880` (`51.4%`)** |
 | **Black M1** (`7,409 / 2,482`) | `1.9459` | `1.8906` (`22.5%`) | `1.6478` (`34.3%`) | `1.3125` (`49.9%`) | **`1.2614` (`51.8%`)** |
 
+- **Maia-3 (Chessformer) ONNX Human Policy Prior (`maia3.py`, optional `onnxruntime`, `maia3-5m.fp32.onnx` local in gitignored `.local/bin/`):**
+  - Exact `CSSLab/maia3` 64×12 board tokenization (mirrored when Black is to move) and 4,352-move vocabulary.
+  - CPU ONNX inference over all **`4,228`** MultiPV positions from the 150-game Top-19 H2H audit finished in **`15.89s`**.
+  - **All-legal zero-shot accuracy:** **`57.1%`** (`LL = 1.3070`, `ppl = 3.695`), matching the Chessformer / Maia-3 paper headline.
+
+| Model (MultiPV top-4, `n_train=3,171, n_test=1,057`) | Held-out LL | Perplexity | Top-1 Acc | Kendall's τ | Paired `z` vs Step 4 best |
+|---|---:|---:|---:|---:|---:|
+| `beta_only` (`beta=1.822`) | `1.1074` | `3.026` | `58.9%` | `1.0000` | `+0.0555` (`z=+4.11, p<0.0001`) |
+| `beta_plus_traits` (Step 4) | `1.0488` | `2.854` | `58.9%` | `0.9813` | `-0.0031` (`z=-2.07, p=0.0381`) |
+| `beta_plus_traits_asym` (Step 4) | `1.0519` | `2.863` | `58.8%` | `0.9783` | baseline |
+| `maia3_only` (`w_maia=0.826`) | `0.8744` | `2.397` | `63.0%` | `0.3918` | `-0.1775` (`z=-4.11, p<0.0001`) |
+| `beta_plus_maia3` (`beta=1.061, w=0.706`) | `0.8474` | `2.333` | `67.7%` | `0.5423` | `-0.2045` (`z=-10.53, p<0.0001`) |
+| `beta_plus_maia3_traits` (`beta=0.123, w=0.685`) | `0.8132` | `2.255` | **`67.8%`** | `0.6107` | `-0.2387` (`z=-8.76, p<0.0001`) |
+| **`beta_plus_maia3_traits_asym`** | **`0.8079`** | **`2.243`** | `67.5%` | `0.6125` | **`-0.2440` (`z=-7.72, p<0.0001`)** |
+
+  - **Key takeaway:** Combining intuitive human likelihood (`maia3_logp`) with objective Stockfish cost (`cp_loss`) jumps MultiPV accuracy from **`58.9% → 67.7%` (`+8.8 pp`)** and breaks through the `1.05` ceiling all the way to **`0.8079` LL** (`ppl 3.026 → 2.243`, **`z = -7.72, p < 0.0001`**). Per-player traits add a further `-0.0342` LL on top of `beta_plus_maia3`. Note: `beta_sf` shrinks toward zero inside `beta_plus_maia3_traits_asym` because `risk` (`+0.45 * cp_loss/120`) and `maia3_logp` already absorb average `cp_loss`.
+
 - **Strength-dependent hierarchical W/D/L Bradley-Terry (`strength_bt.py`, `arXiv:2505.24783` pattern; `19 GMs, n_train=7,461, n_test=2,498` deduplicated White-side pre-game-Elo games):**
 
 | Model | Held-out LL | Brier | Acc | `a0` / `a1` | `b0` / `b1` | Paired `z` vs `flat_bt` |
@@ -95,7 +112,7 @@ All raw archives are downloaded once from public endpoints into gitignored `.loc
 
 ### 4. Known Limitations
 - **`risk` blends `cp_loss`:** `clock_pressure_x_risk` in Step 4 reflects both strategic risk and blitz time-trouble inaccuracies because `risk` includes `0.45 * min(1, cp_loss / 120)`.
-- **No Stockfish binary in repo:** Install Stockfish locally (on `PATH`, via `--stockfish-path`, or inside gitignored `.local/bin/`). Offline unit tests use a deterministic mock UCI engine and require no binary.
+- **No model weights in repo:** Neither Stockfish nor Maia-3 ONNX weights (`maia3-5m.fp32.onnx`, ~21 MB from `bqrio/maia3-onnx`) are committed; place them locally in gitignored `.local/bin/`. Offline unit tests use deterministic mocks and require neither binary nor `onnxruntime`.
 - **Estimated opponent Elo:** Pre-game opponent Elo assumes symmetric change (`Δ_opp ≈ -Δ_me`) when only one player's archive is cached.
 - **Confounded move-20 clock lead:** A clock lead at move 20 correlates with winning, partly because already-better positions are faster to play.
 - **Rare `"Other"` first moves & Rapid sample size:** Reply-repertoire interactions slightly degrade on rare `"Other"` first moves (`71` test games), and Rapid has only `100` White games (`0` in held-out test).
@@ -110,7 +127,7 @@ Requires Python 3.9+ with `numpy`, `scipy`, and `chess` (`python-chess`).
 ```sh
 pip install -r requirements.txt
 
-# Run all 17 offline unit tests (no Stockfish binary required)
+# Run all 18 offline unit tests (no Stockfish binary required)
 python -m unittest mc.chess.test_chess -v
 
 # Compare deviation from engine best across time controls (illustrative archetypes)
@@ -126,6 +143,9 @@ python -m mc.chess.top20 fetch --limit 20 --months 8 --max-games 1200
 python -m mc.chess.top20 analyze
 python -m mc.chess.export_match_sim
 python -m mc.chess.strength_bt --cache-dir .local/chess --out .local/chess/strength_bt_summary.json
+
+# Optional Maia-3 ONNX human policy prior (requires `pip install onnxruntime` + local `.local/bin/maia3-5m.fp32.onnx`)
+python -m mc.chess.maia3 --moves .local/chess/sf_h2h150.jsonl --out .local/chess/maia3_step6.json --batch-size 64
 
 # Stockfish UCI commands (requires local Stockfish binary)
 python -m mc.chess.cli eval-fen --fen "rnbqkb1r/1p2pppp/p2p1n2/8/3NP3/2N5/PPP2PPP/R1BQKB1R w KQkq - 0 6" --depth 14 --multipv 4
