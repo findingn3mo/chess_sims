@@ -11,6 +11,8 @@ Bayesian trait-weight inference and Monte Carlo decision-tree simulations for ch
   - `analyze_sf.py` — resumable move-by-move game auditor (`audit`) and empirical trait / optimality-`beta` fitter (`fit`) over Stockfish MultiPV candidates using pre-move clocks and pre-game ratings.
   - `fit.py` & `top20.py` — fetch public Chess.com game archives (cached locally under gitignored `.local/chess/`) and fit L2-regularized multinomial move-choice models with `player × White M1` reply-repertoire interactions.
   - `export_match_sim.py` — fits conditional Move 1, Reply 1 (`player × White M1`), pre-game W/D/L, and move-20 clock-lead W/D/L models and exports JSON for the interactive simulator dashboard.
+  - `strength_bt.py` — strength-dependent hierarchical W/D/L Bradley-Terry model (`arXiv:2505.24783`) with time-control draw intercepts (`bullet` / `blitz` / `rapid`) and shrunk player residuals `u_i`.
+  - `maia3.py` — optional Maia-3 (Chessformer) ONNX human policy prior (`onnxruntime`, zero PyTorch) with exact `CSSLab/maia3` 64×12 tokenization and analytical `L-BFGS-B` combination with Stockfish `cp_loss`.
   - `matchup.py` — paired White/Black Bayesian belief updating, 3-ply House-of-Cards trees, and live-FEN `project_from_fen()`.
   - `adapters.py` — pure-Python PGN parser preserving Chess.com `{[%clk ...]}` timestamps, Chess.com / Lichess API helpers, and `create_stockfish_evaluator()`.
   - `scenarios.py` — curated illustrative 3-ply trees (`opening`, `retaliation`, `endgame`).
@@ -41,6 +43,19 @@ Every move choice is modeled as a softmax over objective engine cost plus latent
   - `endgame_entry` (remaining non-pawn material crossing the endgame threshold)
   - `novelty` (lower engine rank in the opening phase)
   - `retaliation` (forcing checks/captures following an opponent's provocative move)
+- **Two-signal human policy + engine verification (`maia3.py`, Step 6):** Combines Maia-3's intuitive legal-move log-probability with Stockfish's objective `cp_loss`, player traits, and asymmetric context terms:
+
+```math
+\text{Logit}(m \mid s, \text{ctx}, \theta) = w_m \log P_{\text{Maia3}}(m \mid s, \text{elo}) - \beta \cdot \frac{\text{cp loss}(s, m)}{100} + \langle \phi(s, m, \text{ctx}), \theta \rangle + \langle a(s, m, \text{ctx}), w_a \rangle
+```
+
+- **Strength-dependent W/D/L Bradley-Terry (`strength_bt.py`, Step 5, `arXiv:2505.24783`):** Models White win, draw, and Black win probabilities with strength-scaled White advantage and draw propensity plus time-control intercepts and shrunk player residuals `u_i`:
+
+```math
+\eta_{\text{win}} = \theta_i + \frac{\alpha_0 + \alpha_1 \bar{\theta} + \alpha_{\text{tc}}}{4}, \quad \eta_{\text{draw}} = \bar{\theta} + \beta_0 + \beta_1 \bar{\theta} + \beta_{\text{tc}}, \quad \eta_{\text{loss}} = \theta_j - \frac{\alpha_0 + \alpha_1 \bar{\theta} + \alpha_{\text{tc}}}{4}
+```
+
+- **Complexity & VoC covariates (`stockfish.py`, `analyze_sf.py`, Step 4):** Records Stockfish `search_nodes`, `top1_top2_gap_cp`, and shallow-vs-deep horizon swing (`depth_diff_cp = |d10 - d6|`) alongside pre-move `time_spent_sec`, `rating_drift`, and `inter_game_gap_sec`.
 
 ### 2. Data Sources & Anti-Leakage Rules
 All raw archives are downloaded once from public endpoints into gitignored `.local/chess/`. Every prediction strictly uses only information available **before** the decision being predicted:
@@ -117,7 +132,7 @@ All raw archives are downloaded once from public endpoints into gitignored `.loc
 - **Estimated opponent Elo:** Pre-game opponent Elo assumes symmetric change (`Δ_opp ≈ -Δ_me`) when only one player's archive is cached.
 - **Confounded move-20 clock lead:** A clock lead at move 20 correlates with winning, partly because already-better positions are faster to play.
 - **Rare `"Other"` first moves & Rapid sample size:** Reply-repertoire interactions slightly degrade on rare `"Other"` first moves (`71` test games), and Rapid has only `100` White games (`0` in held-out test).
-- **Dashboard sync:** `top20_explorer.html`, `real_chess_dashboard.html`, and `real_chess_tree_inline.html` still display their earlier snapshots; `match_decision_tree.html` has the latest PR #1 + PR #2 weights.
+- **Dashboard sync:** `chess_v2_dashboard.html` is fully synced with fresh PR #1 + PR #2 weights (`W_r1: 164 × 7`, pre-game Elo) and all Steps 4–6 results. `match_decision_tree.html` has PR #1 + PR #2 weights; `top20_explorer.html`, `real_chess_dashboard.html`, and `real_chess_tree_inline.html` still display their earlier snapshots.
 
 ---
 
